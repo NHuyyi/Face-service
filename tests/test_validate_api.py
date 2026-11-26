@@ -1,13 +1,17 @@
-"""Integration tests cho POST /api/v1/faces/validate — không cần model ONNX thật.
+"""Integration tests cho POST /api/v1/faces/validate và GET /api/v1/faces/quality-config.
 
-Detector giả (FakeDetector) trả về kết quả cài sẵn theo kịch bản kiểm thử.
+Không cần model ONNX thật: detector giả (FakeDetector) trả về kết quả cài sẵn theo kịch bản.
 Toàn bộ pipeline validate_face_quality chạy thật; chỉ bước ONNX inference bị mock.
+
+Schema response mặc định: {success, code, message, reasons, metrics}.
+debug=true thêm {face, checks}; return_aligned=true thêm aligned_jpeg_b64.
 """
 from __future__ import annotations
 
+import base64
 import io
+import json
 import math
-import struct
 from typing import List, Optional
 
 import cv2
@@ -24,7 +28,7 @@ from app.db import FaceStore  # noqa: E402
 from app.engine import FaceResult, NoFaceError  # noqa: E402
 from app.engine.align import ARCFACE_TEMPLATE  # noqa: E402
 from app.engine.types import DetectedFace  # noqa: E402
-from app.main import create_app  # noqa: E402
+from app.main import build_response, create_app  # noqa: E402
 from app.matching import l2_normalize  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -56,15 +60,6 @@ def _bright_png() -> bytes:
     return _png(250)
 
 
-def _sharp_png(size: int = 160) -> bytes:
-    """Ảnh chessboard sắc nét, Laplacian variance cao."""
-    board = ((np.indices((size, size)).sum(axis=0) // 4 % 2) * 150 + 50).astype(np.uint8)
-    bgr = cv2.cvtColor(board, cv2.COLOR_GRAY2BGR)
-    ok, buf = cv2.imencode(".png", bgr)
-    assert ok
-    return buf.tobytes()
-
-
 def _mid_brightness_sharp_png(size: int = 160) -> bytes:
     """Ảnh sắc nét, độ sáng trung bình (~100), dùng cho ảnh PASS."""
     board = ((np.indices((size, size)).sum(axis=0) // 4 % 2) * 60 + 70).astype(np.uint8)
@@ -75,30 +70,8 @@ def _mid_brightness_sharp_png(size: int = 160) -> bytes:
 
 
 # ---------------------------------------------------------------------------
-# Fake engine — dùng chung cho các API khác (không ảnh hưởng /validate)
+# Fake detector / engine — điều khiển kết quả detect() trong /validate pipeline
 # ---------------------------------------------------------------------------
-
-class FakeEngine:
-    """Engine giả: ảnh trắng = không mặt, còn lại trả embedding random."""
-
-    def extract(self, img, keep_aligned=False):
-        m = float(img.mean())
-        if m > 250:
-            raise NoFaceError("none")
-        rng = np.random.RandomState(int(m))
-        v = l2_normalize(rng.randn(512))
-        return FaceResult(v, [0.0, 0.0, 1.0, 1.0], [[0.0, 0.0]] * 5, 0.99, 1, 0, 0.0)
-
-
-# ---------------------------------------------------------------------------
-# Fake detector — điều khiển kết quả detect() trong /validate pipeline
-# ---------------------------------------------------------------------------
-
-def _scale_kps(template: np.ndarray, scale: float = 1.0,
-               offset: float = 0.0) -> np.ndarray:
-    """Scale template keypoints cho các kịch bản bbox."""
-    return (template * scale + offset).astype(np.float32)
-
 
 class FakeDetector:
     """Detector mock; faces là list[DetectedFace] trả về khi gọi detect()."""
@@ -121,12 +94,14 @@ def _make_face(
     return DetectedFace(np.array(bbox, np.float32), score, kps)
 
 
-# ---------------------------------------------------------------------------
-# Fake engine với detector có thể thay thế, dùng cho /validate
-# ---------------------------------------------------------------------------
+def _yaw_fail_face(score: float = 0.95) -> DetectedFace:
+    kps = (TEMPLATE * 1.4).copy()
+    kps[2, 0] += 25.0  # dịch mũi sang phải mạnh → yaw > 30°
+    return _make_face(bbox=(10, 10, 150, 150), score=score, kps=kps.astype(np.float32))
+
 
 class FakeEngineWithDetector:
-    """FakeEngine nhưng để app.state.engine.detector trỏ vào FakeDetector."""
+    """Engine giả với app.state.engine.detector trỏ vào FakeDetector."""
 
     def __init__(self, detector: FakeDetector):
         self.detector = detector
@@ -140,10 +115,9 @@ class FakeEngineWithDetector:
         return FaceResult(v, [0.0, 0.0, 1.0, 1.0], [[0.0, 0.0]] * 5, 0.99, 1, 0, 0.0)
 
 
-def _client_with_detector(faces: List[DetectedFace]) -> TestClient:
-    det = FakeDetector(faces)
-    eng = FakeEngineWithDetector(det)
-    app = create_app(Settings(), eng, FaceStore(":memory:"))
+def _client_with_detector(faces: List[DetectedFace], settings: Optional[Settings] = None) -> TestClient:
+    eng = FakeEngineWithDetector(FakeDetector(faces))
+    app = create_app(settings or Settings(), eng, FaceStore(":memory:"))
     # Dùng context manager để lifespan chạy và app.state được khởi tạo
     client = TestClient(app)
     client.__enter__()
@@ -151,402 +125,380 @@ def _client_with_detector(faces: List[DetectedFace]) -> TestClient:
 
 
 # ---------------------------------------------------------------------------
-# Helpers gọi API
+# Helpers gọi API + kiểm schema
 # ---------------------------------------------------------------------------
 
 def _post_validate(client: TestClient, data: bytes,
                    filename: str = "face.png",
                    content_type: str = "image/png",
-                   return_aligned: bool = False) -> tuple[int, dict]:
+                   return_aligned: bool = False,
+                   debug: bool = False) -> tuple[int, dict]:
     files = {"file": (filename, io.BytesIO(data), content_type)}
     form = {}
     if return_aligned:
         form["return_aligned"] = "true"
+    if debug:
+        form["debug"] = "true"
     r = client.post("/api/v1/faces/validate", files=files, data=form)
     return r.status_code, r.json()
 
 
+TOP_LEVEL_KEYS = {"success", "code", "message", "reasons", "metrics"}
+METRIC_KEYS = ["face_size", "eye_dist", "det_score", "roll", "yaw", "pitch", "blur", "brightness"]
+CHECK_NAMES = ["face_min_side", "eye_distance", "det_score", "roll", "yaw", "pitch", "blur", "brightness"]
+
+
+def _assert_schema(body: dict, extra: frozenset = frozenset()) -> None:
+    """Đúng 5 trường bắt buộc (+ extra); không còn quality/data."""
+    assert set(body) == TOP_LEVEL_KEYS | set(extra), sorted(body)
+    assert isinstance(body["success"], bool)
+    assert isinstance(body["code"], str)
+    assert isinstance(body["message"], str) and body["message"]
+    assert isinstance(body["reasons"], list)
+
+
 # ---------------------------------------------------------------------------
-# 1. Ảnh PASS — đủ tiêu chuẩn
+# 1. Ảnh PASS
 # ---------------------------------------------------------------------------
 
 class TestValidatePass:
     """Ảnh hợp lệ: 1 mặt, kích thước đủ, pose thẳng, sắc nét, độ sáng vừa."""
 
     def setup_method(self):
-        # Tạo ảnh sắc nét, độ sáng trung bình
-        face = _make_face(bbox=(10, 10, 150, 150), score=0.95)
-        self.client = _client_with_detector([face])
-        self.status, self.body = _post_validate(
-            self.client, _mid_brightness_sharp_png()
-        )
+        client = _client_with_detector([_make_face(bbox=(10, 10, 150, 150), score=0.95)])
+        self.status, self.body = _post_validate(client, _mid_brightness_sharp_png())
 
     def test_http_200(self):
         assert self.status == 200
 
-    def test_success_true(self):
+    def test_schema_five_fields_only(self):
+        _assert_schema(self.body)
+
+    def test_success_ok(self):
         assert self.body["success"] is True
-
-    def test_code_ok(self):
         assert self.body["code"] == "OK"
+        assert self.body["reasons"] == []
+        assert self.body["message"] == "Ảnh đạt yêu cầu chất lượng khuôn mặt."
 
-    def test_no_reasons(self):
-        assert self.body["quality"]["reasons"] == []
-
-    def test_quality_passed(self):
-        assert self.body["quality"]["passed"] is True
-
-    def test_face_data_present(self):
-        assert self.body["data"] is not None
-        face = self.body["data"]["face"]
-        assert "bbox" in face
-        assert "det_score" in face
-        assert "landmarks" in face
-        assert "pose" in face
-
-    def test_all_checks_passed(self):
-        for c in self.body["quality"]["checks"]:
-            assert c["passed"] is True, f"Check '{c['name']}' không PASS: {c}"
-
-    def test_response_structure(self):
-        """Đảm bảo đủ 5 trường cấp cao."""
-        for key in ("success", "code", "message", "data", "quality"):
-            assert key in self.body, f"Thiếu trường '{key}'"
-
-    def test_message_ok(self):
-        assert "đạt yêu cầu" in self.body["message"].lower() or self.body["message"] != ""
+    def test_metrics_flat_and_rounded(self):
+        m = self.body["metrics"]
+        assert list(m) == METRIC_KEYS
+        for k, v in m.items():
+            assert isinstance(v, (int, float)), f"{k}={v}"
+            assert round(v, 2) == v
+        assert m["face_size"] == 140.0
+        assert m["det_score"] == 0.95
 
 
 # ---------------------------------------------------------------------------
-# 2. Không phát hiện khuôn mặt
+# 2. Trượt nhiều lỗi — code là lỗi đầu tiên, reasons giữ thứ tự check
 # ---------------------------------------------------------------------------
 
-class TestValidateNoFace:
+class TestValidateMultipleFailures:
     def setup_method(self):
-        # Detector trả list rỗng → detect_face raises ImageQualityError
-        self.client = _client_with_detector([])
-        self.status, self.body = _post_validate(self.client, _png())
+        # det_score 0.3 < 0.6 (check thứ 3) và yaw > 30° (check thứ 5)
+        client = _client_with_detector([_yaw_fail_face(score=0.3)])
+        self.status, self.body = _post_validate(client, _mid_brightness_sharp_png())
 
     def test_http_422(self):
         assert self.status == 422
 
-    def test_success_false(self):
+    def test_schema(self):
+        _assert_schema(self.body)
+
+    def test_code_is_first_reason(self):
         assert self.body["success"] is False
+        assert self.body["reasons"] == ["LOW_DET_SCORE", "POSE_YAW"]
+        assert self.body["code"] == "LOW_DET_SCORE"
+        assert self.body["message"] == "Độ tin cậy phát hiện khuôn mặt quá thấp."
 
-    def test_code_no_face(self):
-        assert self.body["code"] == "NO_FACE"
-
-    def test_data_none(self):
-        assert self.body["data"] is None
-
-    def test_reasons_contain_no_face(self):
-        assert "NO_FACE" in self.body["quality"]["reasons"]
+    def test_metrics_present(self):
+        m = self.body["metrics"]
+        assert list(m) == METRIC_KEYS
+        assert abs(m["yaw"]) > 30
+        assert m["det_score"] == 0.3
 
 
 # ---------------------------------------------------------------------------
-# 3. Nhiều khuôn mặt
+# 3. reasons bị trùng mã (face_min_side + eye_distance → FACE_TOO_SMALL)
 # ---------------------------------------------------------------------------
 
-class TestValidateMultipleFaces:
+class TestValidateDuplicateReasons:
     def setup_method(self):
-        faces = [
-            _make_face(bbox=(10, 10, 80, 80)),
-            _make_face(bbox=(90, 10, 160, 80)),
-        ]
-        self.client = _client_with_detector(faces)
-        self.status, self.body = _post_validate(self.client, _png())
+        # bbox 40×40 < 64 px và hai mắt cách ~13 px < 20 px → hai check cùng FACE_TOO_SMALL
+        kps = (TEMPLATE * 0.35 + 10).astype(np.float32)
+        client = _client_with_detector([_make_face(bbox=(10, 10, 50, 50), score=0.95, kps=kps)])
+        self.status, self.body = _post_validate(client, _mid_brightness_sharp_png(), debug=True)
 
-    def test_http_422(self):
+    def test_both_checks_failed_internally(self):
+        checks = {c["name"]: c for c in self.body["checks"]}
+        assert checks["face_min_side"]["passed"] is False
+        assert checks["eye_distance"]["passed"] is False
+
+    def test_reasons_deduplicated(self):
+        reasons = self.body["reasons"]
         assert self.status == 422
-
-    def test_success_false(self):
-        assert self.body["success"] is False
-
-    def test_code_multiple_faces(self):
-        assert self.body["code"] == "MULTIPLE_FACES"
-
-    def test_data_none(self):
-        assert self.body["data"] is None
-
-    def test_message_mentions_multiple(self):
-        assert "1" in self.body["message"] or "nhiều" in self.body["message"]
-
-
-# ---------------------------------------------------------------------------
-# 4. Ảnh bị mờ (blur < threshold)
-# ---------------------------------------------------------------------------
-
-class TestValidateBlurry:
-    """Ảnh hoàn toàn đồng nhất → Laplacian variance = 0 → BLURRY."""
-
-    def setup_method(self):
-        face = _make_face(bbox=(10, 10, 150, 150), score=0.95)
-        self.client = _client_with_detector([face])
-        # _blurry_png tạo ảnh đồng nhất, nhưng độ sáng 128 (trung bình)
-        # Laplacian variance ≈ 0 → chắc chắn fail blur
-        # Tuy nhiên align_face sẽ warp ảnh → ảnh aligned vẫn uniform → var=0
-        self.status, self.body = _post_validate(self.client, _blurry_png())
-
-    def test_http_422(self):
-        assert self.status == 422
-
-    def test_success_false(self):
-        assert self.body["success"] is False
-
-    def test_code_blurry(self):
-        assert self.body["code"] == "BLURRY"
-
-    def test_reasons_contain_blurry(self):
-        assert "BLURRY" in self.body["quality"]["reasons"]
-
-    def test_blur_check_failed(self):
-        checks = {c["name"]: c for c in self.body["quality"]["checks"]}
-        assert "blur" in checks
-        assert checks["blur"]["passed"] is False
-
-
-# ---------------------------------------------------------------------------
-# 5. Ảnh quá tối
-# ---------------------------------------------------------------------------
-
-class TestValidateDark:
-    def setup_method(self):
-        face = _make_face(bbox=(10, 10, 150, 150), score=0.95)
-        self.client = _client_with_detector([face])
-        self.status, self.body = _post_validate(self.client, _dark_png())
-
-    def test_http_422(self):
-        assert self.status == 422
-
-    def test_success_false(self):
-        assert self.body["success"] is False
-
-    def test_code_bad_brightness(self):
-        # Ảnh đồng nhất màu tối: vừa BLURRY (Laplacian var=0) vừa BAD_BRIGHTNESS.
-        # Pipeline báo lỗi đầu tiên theo thứ tự checks (blur trước brightness),
-        # nên code có thể là BLURRY hoặc BAD_BRIGHTNESS tuỳ ảnh.
-        # Điều quan trọng là BAD_BRIGHTNESS có trong reasons.
-        assert self.body["code"] in ("BAD_BRIGHTNESS", "BLURRY")
-
-    def test_message_mentions_dark(self):
-        msg = self.body["message"].lower()
-        assert "tối" in msg or "sáng" in msg
-
-    def test_reasons_contain_bad_brightness(self):
-        assert "BAD_BRIGHTNESS" in self.body["quality"]["reasons"]
-
-
-# ---------------------------------------------------------------------------
-# 6. Ảnh quá sáng
-# ---------------------------------------------------------------------------
-
-class TestValidateBright:
-    def setup_method(self):
-        face = _make_face(bbox=(10, 10, 150, 150), score=0.95)
-        self.client = _client_with_detector([face])
-        self.status, self.body = _post_validate(self.client, _bright_png())
-
-    def test_http_422(self):
-        assert self.status == 422
-
-    def test_success_false(self):
-        assert self.body["success"] is False
-
-    def test_code_bad_brightness(self):
-        # Ảnh đồng nhất màu tối: vừa BLURRY (Laplacian var=0) vừa BAD_BRIGHTNESS.
-        # Pipeline báo lỗi đầu tiên theo thứ tự checks (blur trước brightness),
-        # nên code có thể là BLURRY hoặc BAD_BRIGHTNESS tuỳ ảnh.
-        # Điều quan trọng là BAD_BRIGHTNESS có trong reasons.
-        assert self.body["code"] in ("BAD_BRIGHTNESS", "BLURRY")
-
-    def test_reasons_contain_bad_brightness(self):
-        assert "BAD_BRIGHTNESS" in self.body["quality"]["reasons"]
-
-
-# ---------------------------------------------------------------------------
-# 7. Khuôn mặt quá nhỏ (bbox < 64px)
-# ---------------------------------------------------------------------------
-
-class TestValidateFaceTooSmall:
-    def setup_method(self):
-        # bbox 50×50 → min_side=50 < MIN_FACE_PX=64 → FACE_TOO_SMALL
-        face = _make_face(bbox=(10, 10, 60, 60), score=0.95)
-        self.client = _client_with_detector([face])
-        self.status, self.body = _post_validate(
-            self.client, _mid_brightness_sharp_png()
-        )
-
-    def test_http_422(self):
-        assert self.status == 422
-
-    def test_success_false(self):
-        assert self.body["success"] is False
-
-    def test_code_face_too_small(self):
+        assert reasons[0] == "FACE_TOO_SMALL"
+        assert reasons.count("FACE_TOO_SMALL") == 1
+        assert len(reasons) == len(set(reasons))
         assert self.body["code"] == "FACE_TOO_SMALL"
 
-    def test_reasons_contain_face_too_small(self):
-        assert "FACE_TOO_SMALL" in self.body["quality"]["reasons"]
 
-    def test_face_data_present(self):
-        """face dict vẫn trả về dù fail size (fail sau bước 3)."""
-        assert self.body["data"] is not None
-        assert "face" in self.body["data"]
+# ---------------------------------------------------------------------------
+# 4. Fail sớm: NO_FACE / MULTIPLE_FACES — metrics = null
+# ---------------------------------------------------------------------------
+
+class TestValidateEarlyFail:
+    def test_no_face_exact_body(self):
+        status, body = _post_validate(_client_with_detector([]), _png())
+        assert status == 422
+        assert body == {
+            "success": False, "code": "NO_FACE",
+            "message": "Không phát hiện khuôn mặt trong ảnh.",
+            "reasons": ["NO_FACE"], "metrics": None,
+        }
+
+    def test_multiple_faces(self):
+        faces = [_make_face(bbox=(10, 10, 80, 80)), _make_face(bbox=(90, 10, 160, 80))]
+        status, body = _post_validate(_client_with_detector(faces), _png())
+        assert status == 422
+        _assert_schema(body)
+        assert body["code"] == "MULTIPLE_FACES"
+        assert body["reasons"] == ["MULTIPLE_FACES"]
+        assert body["metrics"] is None
 
 
 # ---------------------------------------------------------------------------
-# 8. Khuôn mặt sai tư thế (yaw quá lớn)
+# 5. Lỗi chất lượng đơn lẻ (logic kiểm tra giữ nguyên)
 # ---------------------------------------------------------------------------
 
-class TestValidateBadPoseYaw:
-    """Dịch mũi xa sang phải → yaw lớn → POSE_YAW fail."""
+class TestValidateQualityFailures:
+    @staticmethod
+    def _run(face, img):
+        return _post_validate(_client_with_detector([face]), img)
 
-    def setup_method(self):
-        kps = (TEMPLATE * 1.4).copy()
-        kps[2, 0] += 25.0  # dịch mũi sang phải mạnh → yaw > 30°
-        face = _make_face(bbox=(10, 10, 150, 150), score=0.95, kps=kps)
-        self.client = _client_with_detector([face])
-        self.status, self.body = _post_validate(
-            self.client, _mid_brightness_sharp_png()
-        )
+    def test_blurry(self):
+        status, body = self._run(_make_face(bbox=(10, 10, 150, 150)), _blurry_png())
+        assert status == 422
+        assert body["code"] == "BLURRY" and body["reasons"] == ["BLURRY"]
 
-    def test_http_422(self):
-        assert self.status == 422
+    def test_dark(self):
+        status, body = self._run(_make_face(bbox=(10, 10, 150, 150)), _dark_png())
+        assert status == 422
+        # Ảnh đồng nhất: blur (check trước brightness) cũng trượt
+        assert body["reasons"] == ["BLURRY", "BAD_BRIGHTNESS"]
+        assert body["metrics"]["brightness"] < 40
 
-    def test_success_false(self):
-        assert self.body["success"] is False
+    def test_bright(self):
+        status, body = self._run(_make_face(bbox=(10, 10, 150, 150)), _bright_png())
+        assert status == 422
+        assert "BAD_BRIGHTNESS" in body["reasons"]
+        assert body["metrics"]["brightness"] > 220
 
-    def test_pose_yaw_in_reasons(self):
-        assert "POSE_YAW" in self.body["quality"]["reasons"]
+    def test_face_too_small(self):
+        status, body = self._run(_make_face(bbox=(10, 10, 60, 60)), _mid_brightness_sharp_png())
+        assert status == 422
+        assert body["code"] == "FACE_TOO_SMALL"
+        assert body["metrics"]["face_size"] == 50.0
 
-    def test_yaw_check_failed(self):
-        checks = {c["name"]: c for c in self.body["quality"]["checks"]}
-        assert "yaw" in checks
-        assert checks["yaw"]["passed"] is False
-        assert checks["yaw"]["code"] == "POSE_YAW"
-
-
-# ---------------------------------------------------------------------------
-# 9. Khuôn mặt sai tư thế (roll quá lớn)
-# ---------------------------------------------------------------------------
-
-class TestValidateBadPoseRoll:
-    """Xoay keypoints 60° → |roll| > 45° → POSE_ROLL fail."""
-
-    def setup_method(self):
+    def test_roll(self):
         kps_base = (TEMPLATE * 1.4).copy()
         center = kps_base.mean(axis=0)
-        angle = math.radians(60.0)
-        cos_a, sin_a = math.cos(angle), math.sin(angle)
+        a = math.radians(60.0)
         d = kps_base - center
-        rotated = np.stack(
-            [cos_a * d[:, 0] - sin_a * d[:, 1],
-             sin_a * d[:, 0] + cos_a * d[:, 1]], axis=1
-        ) + center
-        kps = rotated.astype(np.float32)
-        face = _make_face(bbox=(10, 10, 150, 150), score=0.95, kps=kps)
-        self.client = _client_with_detector([face])
-        self.status, self.body = _post_validate(
-            self.client, _mid_brightness_sharp_png()
-        )
+        kps = np.stack([math.cos(a) * d[:, 0] - math.sin(a) * d[:, 1],
+                        math.sin(a) * d[:, 0] + math.cos(a) * d[:, 1]], axis=1) + center
+        status, body = self._run(_make_face(bbox=(10, 10, 150, 150), kps=kps.astype(np.float32)),
+                                 _mid_brightness_sharp_png())
+        assert status == 422
+        assert "POSE_ROLL" in body["reasons"]
+        assert body["metrics"]["roll"] == pytest.approx(60.0, abs=0.5)
 
-    def test_http_422(self):
-        assert self.status == 422
-
-    def test_success_false(self):
-        assert self.body["success"] is False
-
-    def test_pose_roll_in_reasons(self):
-        assert "POSE_ROLL" in self.body["quality"]["reasons"]
+    def test_unmeasurable_metric_is_null(self):
+        """Hai mắt trùng nhau → yaw/pitch không đo được → null trong metrics."""
+        kps = (TEMPLATE * 1.4).copy()
+        kps[1] = kps[0]
+        status, body = self._run(_make_face(bbox=(10, 10, 150, 150), kps=kps.astype(np.float32)),
+                                 _mid_brightness_sharp_png())
+        assert status == 422
+        assert body["metrics"]["yaw"] is None
+        assert body["metrics"]["pitch"] is None
+        assert "POSE_YAW" in body["reasons"] and "POSE_PITCH" in body["reasons"]
 
 
 # ---------------------------------------------------------------------------
-# 10. File ảnh lỗi / không đọc được
+# 6. File rỗng / lỗi (400) và quá lớn (413) — cùng schema 5 trường
 # ---------------------------------------------------------------------------
 
 class TestValidateInvalidFile:
     def setup_method(self):
-        # Dùng detector trả 1 mặt; ảnh lỗi sẽ bị bắt ở validate_image trước khi detect
-        face = _make_face()
-        self.client = _client_with_detector([face])
+        self.client = _client_with_detector([_make_face()])
 
-    def test_garbage_bytes(self):
-        status, body = _post_validate(self.client, b"\x00\x01\x02\x03corrupt")
-        assert status == 400
-        assert body["success"] is False
-        assert body["code"] == "INVALID_IMAGE"
-
-    def test_empty_file(self):
+    def test_empty_file_400(self):
         status, body = _post_validate(self.client, b"")
         assert status == 400
-        assert body["success"] is False
-        # File rỗng bị bắt bởi main.py trước khi vào validate_face_quality
+        assert body == {
+            "success": False, "code": "INVALID_IMAGE",
+            "message": "Không đọc được ảnh. Vui lòng gửi file JPEG hoặc PNG hợp lệ.",
+            "reasons": ["INVALID_IMAGE"], "metrics": None,
+        }
+
+    @pytest.mark.parametrize("data,filename,ctype", [
+        (b"\x00\x01\x02\x03corrupt", "face.png", "image/png"),
+        (b"hello world", "test.txt", "text/plain"),
+        (b"%PDF-1.4 fake", "fake.pdf", "application/pdf"),
+    ])
+    def test_garbage_400(self, data, filename, ctype):
+        status, body = _post_validate(self.client, data, filename, ctype)
+        assert status == 400
+        _assert_schema(body)
         assert body["code"] == "INVALID_IMAGE"
+        assert body["reasons"] == ["INVALID_IMAGE"]
+        assert body["metrics"] is None
 
-    def test_data_none_on_invalid(self):
-        _, body = _post_validate(self.client, b"garbage")
-        assert body["data"] is None
+    def test_empty_file_debug(self):
+        status, body = _post_validate(self.client, b"", debug=True)
+        assert status == 400
+        _assert_schema(body, frozenset({"face", "checks"}))
+        assert body["face"] is None
+        assert [c["code"] for c in body["checks"]] == ["INVALID_IMAGE"]
 
 
-# ---------------------------------------------------------------------------
-# 11. Thiếu trường upload (không có field "file")
-# ---------------------------------------------------------------------------
+class TestValidateTooLarge:
+    def test_413(self):
+        client = _client_with_detector([_make_face()], Settings(max_upload_mb=0))
+        status, body = _post_validate(client, _mid_brightness_sharp_png())
+        assert status == 413
+        assert body == {
+            "success": False, "code": "IMAGE_TOO_LARGE",
+            "message": "Ảnh vượt quá dung lượng cho phép.",
+            "reasons": ["IMAGE_TOO_LARGE"], "metrics": None,
+        }
+
 
 class TestValidateMissingField:
-    def setup_method(self):
-        self.client = _client_with_detector([_make_face()])
-
     def test_no_file_field(self):
-        r = self.client.post("/api/v1/faces/validate")
+        r = _client_with_detector([_make_face()]).post("/api/v1/faces/validate")
         # FastAPI trả 422 Unprocessable Entity khi thiếu required field
         assert r.status_code == 422
-
-    def test_no_file_field_json(self):
-        r = self.client.post("/api/v1/faces/validate")
-        body = r.json()
-        # FastAPI default validation error response
-        assert "detail" in body
+        assert "detail" in r.json()
 
 
 # ---------------------------------------------------------------------------
-# 12. File không đúng định dạng (txt, pdf giả)
+# 7. debug=true → thêm face + checks
 # ---------------------------------------------------------------------------
 
-class TestValidateWrongFormat:
+class TestValidateDebug:
     def setup_method(self):
-        self.client = _client_with_detector([_make_face()])
+        face = _make_face(bbox=(10.12, 10.46, 150.78, 150.0), score=0.95)
+        self.client = _client_with_detector([face])
 
-    def test_text_file(self):
-        status, body = _post_validate(
-            self.client, b"hello world", filename="test.txt",
-            content_type="text/plain"
-        )
-        assert status == 400
-        assert body["success"] is False
-        assert body["code"] == "INVALID_IMAGE"
+    @staticmethod
+    def _check_debug_body(body):
+        _assert_schema(body, frozenset({"face", "checks"}))
+        face = body["face"]
+        assert set(face) == {"bbox", "det_score", "landmarks"}
+        assert face["bbox"] == [10.1, 10.5, 150.8, 150.0]
+        assert len(face["landmarks"]) == 5
+        for x, y in face["landmarks"]:
+            assert round(x, 1) == x and round(y, 1) == y
+        checks = body["checks"]
+        assert [c["name"] for c in checks] == CHECK_NAMES
+        for c in checks:
+            assert set(c) == {"name", "passed", "value", "rule", "code"}
+            assert isinstance(c["passed"], bool)
 
-    def test_fake_pdf(self):
-        status, body = _post_validate(
-            self.client, b"%PDF-1.4 fake", filename="fake.pdf",
-            content_type="application/pdf"
-        )
-        assert status == 400
-        assert body["success"] is False
-        assert body["code"] == "INVALID_IMAGE"
+    def test_debug_form(self):
+        status, body = _post_validate(self.client, _mid_brightness_sharp_png(), debug=True)
+        assert status == 200
+        self._check_debug_body(body)
+
+    def test_debug_query(self):
+        files = {"file": ("face.png", io.BytesIO(_mid_brightness_sharp_png()), "image/png")}
+        r = self.client.post("/api/v1/faces/validate?debug=true", files=files)
+        assert r.status_code == 200
+        self._check_debug_body(r.json())
+
+    def test_debug_early_fail(self):
+        status, body = _post_validate(_client_with_detector([]), _png(), debug=True)
+        assert status == 422
+        assert body["face"] is None
+        assert [c["code"] for c in body["checks"]] == ["NO_FACE"]
+        assert body["metrics"] is None
 
 
 # ---------------------------------------------------------------------------
-# 13. PASS không được tiếp tục sang ArcFace embedding
+# 8. return_aligned=true → aligned_jpeg_b64 ở top-level
+# ---------------------------------------------------------------------------
+
+class TestValidateReturnAligned:
+    def test_pass_returns_aligned_b64(self):
+        client = _client_with_detector([_make_face(bbox=(10, 10, 150, 150), score=0.95)])
+        status, body = _post_validate(client, _mid_brightness_sharp_png(), return_aligned=True)
+        assert status == 200
+        _assert_schema(body, frozenset({"aligned_jpeg_b64"}))
+        jpg = np.frombuffer(base64.b64decode(body["aligned_jpeg_b64"]), np.uint8)
+        assert cv2.imdecode(jpg, cv2.IMREAD_COLOR).shape == (112, 112, 3)
+
+    def test_quality_fail_still_returns_aligned(self):
+        client = _client_with_detector([_yaw_fail_face()])
+        status, body = _post_validate(client, _blurry_png(), return_aligned=True)
+        assert status == 422
+        assert "aligned_jpeg_b64" in body
+
+    def test_early_fail_no_aligned(self):
+        status, body = _post_validate(_client_with_detector([]), _png(), return_aligned=True)
+        assert status == 422
+        _assert_schema(body)  # không có aligned_jpeg_b64
+
+    def test_not_requested_no_aligned(self):
+        client = _client_with_detector([_make_face(bbox=(10, 10, 150, 150), score=0.95)])
+        _, body = _post_validate(client, _mid_brightness_sharp_png())
+        assert "aligned_jpeg_b64" not in body
+
+
+# ---------------------------------------------------------------------------
+# 9. GET /api/v1/faces/quality-config
+# ---------------------------------------------------------------------------
+
+class TestQualityConfig:
+    def setup_method(self):
+        self.client = _client_with_detector([_make_face(bbox=(10, 10, 150, 150), score=0.95)])
+
+    def test_lists_eight_checks(self):
+        r = self.client.get("/api/v1/faces/quality-config")
+        assert r.status_code == 200
+        checks = r.json()["checks"]
+        assert [c["name"] for c in checks] == CHECK_NAMES
+        assert [c["metric"] for c in checks] == METRIC_KEYS
+        by_name = {c["name"]: c for c in checks}
+        assert by_name["face_min_side"]["min"] == 64
+        assert by_name["blur"]["min"] == 100
+        assert (by_name["brightness"]["min"], by_name["brightness"]["max"]) == (40, 220)
+        assert (by_name["pitch"]["min"], by_name["pitch"]["max"]) == (0.30, 0.72)
+        assert "giữa đường nối hai mắt và miệng" in by_name["pitch"]["description"]
+
+    def test_rules_match_validate_checks(self):
+        """Rule/code trong quality-config trùng với từng check khi debug=true."""
+        cfg = {c["name"]: c for c in self.client.get("/api/v1/faces/quality-config").json()["checks"]}
+        _, body = _post_validate(self.client, _mid_brightness_sharp_png(), debug=True)
+        for c in body["checks"]:
+            assert cfg[c["name"]]["rule"] == c["rule"]
+            assert cfg[c["name"]]["code"] == c["code"]
+
+    def test_requires_api_key(self):
+        client = _client_with_detector([], Settings(api_key="secret"))
+        assert client.get("/api/v1/faces/quality-config").status_code == 401
+        r = client.get("/api/v1/faces/quality-config", headers={"X-API-Key": "secret"})
+        assert r.status_code == 200
+
+
+# ---------------------------------------------------------------------------
+# 10. /validate không gọi ArcFace
 # ---------------------------------------------------------------------------
 
 class TestValidateDoesNotCallArcFace:
-    """validate endpoint không được gọi engine.extract() (ArcFace inference)."""
-
     def test_extract_never_called(self):
-        """
-        Kiểm tra /validate không gọi engine.extract().
-        FakeEngineWithDetector.extract() ghi nhận lời gọi; nếu được gọi → FAIL.
-        """
         call_log = []
 
         class TrackingEngine(FakeEngineWithDetector):
@@ -554,142 +506,59 @@ class TestValidateDoesNotCallArcFace:
                 call_log.append(img)
                 return super().extract(img, keep_aligned)
 
-        face = _make_face(bbox=(10, 10, 150, 150), score=0.95)
-        det = FakeDetector([face])
-        eng = TrackingEngine(det)
-        app = create_app(Settings(), eng, FaceStore(":memory:"))
+        det = FakeDetector([_make_face(bbox=(10, 10, 150, 150), score=0.95)])
+        app = create_app(Settings(), TrackingEngine(det), FaceStore(":memory:"))
         with TestClient(app) as c:
             files = {"file": ("face.png", io.BytesIO(_mid_brightness_sharp_png()), "image/png")}
             c.post("/api/v1/faces/validate", files=files)
-
-        assert call_log == [], (
-            f"engine.extract() bị gọi {len(call_log)} lần — /validate không được tạo embedding!"
-        )
+        assert call_log == [], "engine.extract() bị gọi — /validate không được tạo embedding!"
 
 
 # ---------------------------------------------------------------------------
-# 14. Fail sớm không tiếp tục kiểm tra sau
-# ---------------------------------------------------------------------------
-
-class TestValidateEarlyFailDoesNotRunQualityChecks:
-    """Khi NO_FACE, checks chỉ có 1 entry và không có size/pose/blur/brightness."""
-
-    def test_no_face_has_no_quality_checks(self):
-        client = _client_with_detector([])
-        status, body = _post_validate(client, _png())
-        assert status == 422
-        checks = body["quality"]["checks"]
-        # Fail sớm: chỉ có 1 check entry (no_face)
-        assert len(checks) == 1
-        assert checks[0]["code"] == "NO_FACE"
-
-    def test_multiple_faces_has_no_quality_checks(self):
-        faces = [_make_face(bbox=(10, 10, 80, 80)), _make_face(bbox=(90, 10, 160, 80))]
-        client = _client_with_detector(faces)
-        status, body = _post_validate(client, _png())
-        assert status == 422
-        checks = body["quality"]["checks"]
-        assert len(checks) == 1
-        assert checks[0]["code"] == "MULTIPLE_FACES"
-
-
-# ---------------------------------------------------------------------------
-# 15. return_aligned=True → trả aligned_jpeg_b64 khi PASS
-# ---------------------------------------------------------------------------
-
-class TestValidateReturnAligned:
-    def test_pass_returns_aligned_b64(self):
-        face = _make_face(bbox=(10, 10, 150, 150), score=0.95)
-        client = _client_with_detector([face])
-        status, body = _post_validate(
-            client, _mid_brightness_sharp_png(), return_aligned=True
-        )
-        assert status == 200
-        assert body["success"] is True
-        # aligned_jpeg_b64 phải có và không rỗng
-        assert body["data"].get("aligned_jpeg_b64") is not None
-        assert len(body["data"]["aligned_jpeg_b64"]) > 10
-
-    def test_fail_no_aligned_b64(self):
-        """FAIL sớm (NO_FACE) → data=None → không có aligned."""
-        client = _client_with_detector([])
-        status, body = _post_validate(client, _png(), return_aligned=True)
-        assert status == 422
-        assert body["data"] is None
-
-
-# ---------------------------------------------------------------------------
-# 16. Kiểm tra cấu trúc checks dict đầy đủ 5 trường
-# ---------------------------------------------------------------------------
-
-class TestValidateChecksStructure:
-    def test_checks_have_required_keys(self):
-        face = _make_face(bbox=(10, 10, 60, 60), score=0.95)  # too small → FAIL
-        client = _client_with_detector([face])
-        _, body = _post_validate(client, _mid_brightness_sharp_png())
-        for c in body["quality"]["checks"]:
-            for key in ("name", "passed", "value", "rule", "code"):
-                assert key in c, f"Check thiếu trường '{key}': {c}"
-            assert isinstance(c["passed"], bool)
-            assert isinstance(c["rule"], str)
-            assert isinstance(c["code"], str)
-
-
-# ---------------------------------------------------------------------------
-# 17. HTTP status code cho các loại lỗi
-# ---------------------------------------------------------------------------
-
-class TestValidateHttpStatusCodes:
-    """Kiểm tra HTTP status code theo loại lỗi."""
-
-    def test_invalid_image_400(self):
-        client = _client_with_detector([_make_face()])
-        status, body = _post_validate(client, b"not an image")
-        assert status == 400
-
-    def test_no_face_422(self):
-        client = _client_with_detector([])
-        status, _ = _post_validate(client, _png())
-        assert status == 422
-
-    def test_multiple_faces_422(self):
-        faces = [_make_face(bbox=(10, 10, 80, 80)), _make_face(bbox=(90, 10, 160, 80))]
-        client = _client_with_detector(faces)
-        status, _ = _post_validate(client, _png())
-        assert status == 422
-
-    def test_pass_200(self):
-        face = _make_face(bbox=(10, 10, 150, 150), score=0.95)
-        client = _client_with_detector([face])
-        status, _ = _post_validate(client, _mid_brightness_sharp_png())
-        assert status == 200
-
-
-# ---------------------------------------------------------------------------
-# 18. API key — /validate phải được bảo vệ giống các endpoint khác
+# 11. API key — /validate được bảo vệ giống các endpoint khác
 # ---------------------------------------------------------------------------
 
 class TestValidateApiKey:
-    def _client(self) -> TestClient:
-        det = FakeDetector([_make_face(bbox=(10, 10, 150, 150), score=0.95)])
-        app = create_app(Settings(api_key="secret"), FakeEngineWithDetector(det),
-                         FaceStore(":memory:"))
-        client = TestClient(app)
-        client.__enter__()
-        return client
+    def setup_method(self):
+        self.client = _client_with_detector([_make_face(bbox=(10, 10, 150, 150), score=0.95)],
+                                            Settings(api_key="secret"))
+        self.files = {"file": ("face.png", io.BytesIO(_mid_brightness_sharp_png()), "image/png")}
 
     def test_missing_key_401(self):
-        r = self._client().post(
-            "/api/v1/faces/validate",
-            files={"file": ("face.png", io.BytesIO(_mid_brightness_sharp_png()), "image/png")},
-        )
-        assert r.status_code == 401
+        assert self.client.post("/api/v1/faces/validate", files=self.files).status_code == 401
 
     def test_valid_key_200(self):
-        r = self._client().post(
-            "/api/v1/faces/validate",
-            files={"file": ("face.png", io.BytesIO(_mid_brightness_sharp_png()), "image/png")},
-            headers={"X-API-Key": "secret"},
-        )
+        r = self.client.post("/api/v1/faces/validate", files=self.files, headers={"X-API-Key": "secret"})
         assert r.status_code == 200
         assert r.json()["code"] == "OK"
+
+
+# ---------------------------------------------------------------------------
+# 12. build_response (unit) và ngưỡng blur/brightness từ biến môi trường
+# ---------------------------------------------------------------------------
+
+def test_build_response_nan_and_missing_metrics_are_null():
+    result = {
+        "passed": False, "code": "POSE_YAW", "reasons": ["POSE_YAW", "POSE_YAW"],
+        "checks": [{"name": "yaw", "passed": False, "value": float("nan"),
+                    "rule": "", "code": "POSE_YAW"}],
+        "face": {"bbox": [0, 0, 1, 1], "det_score": 0.9, "landmarks": [[0, 0]] * 5},
+        "aligned": None,
+    }
+    resp = build_response(result, debug=False, return_aligned=True)
+    body = json.loads(resp.body)
+    assert resp.status_code == 422
+    assert body["reasons"] == ["POSE_YAW"]
+    assert body["metrics"]["yaw"] is None
+    assert body["metrics"]["face_size"] is None
+    assert "aligned_jpeg_b64" not in body
+
+
+def test_blur_brightness_thresholds_from_env(monkeypatch):
+    s = Settings()
+    assert (s.min_blur_var, s.min_brightness, s.max_brightness) == (100.0, 40.0, 220.0)
+    monkeypatch.setenv("MIN_BLUR_VAR", "12.5")
+    monkeypatch.setenv("MIN_BRIGHTNESS", "10")
+    monkeypatch.setenv("MAX_BRIGHTNESS", "200")
+    s = Settings()
+    assert (s.min_blur_var, s.min_brightness, s.max_brightness) == (12.5, 10.0, 200.0)

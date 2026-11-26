@@ -45,3 +45,10 @@ class Settings:
     max_yaw_deg: float = field(default_factory=lambda: float(_env("MAX_YAW_DEG", "30")))
     min_pitch_ratio: float = field(default_factory=lambda: float(_env("MIN_PITCH_RATIO", "0.30")))
     max_pitch_ratio: float = field(default_factory=lambda: float(_env("MAX_PITCH_RATIO", "0.72")))
+
+    # --- Ngưỡng chất lượng ảnh (đo trên ảnh aligned 112x112) ---
+    # Độ sắc nét: phương sai Laplacian của ảnh xám, đạt khi >= MIN_BLUR_VAR
+    min_blur_var: float = field(default_factory=lambda: float(_env("MIN_BLUR_VAR", "100")))
+    # Độ sáng: trung bình ảnh xám [0, 255], đạt khi MIN_BRIGHTNESS <= x <= MAX_BRIGHTNESS
+    min_brightness: float = field(default_factory=lambda: float(_env("MIN_BRIGHTNESS", "40")))
+    max_brightness: float = field(default_factory=lambda: float(_env("MAX_BRIGHTNESS", "220")))
