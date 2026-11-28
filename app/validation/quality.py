@@ -10,9 +10,18 @@ import numpy as np
 from ..engine.types import DetectedFace
 
 
+from ..config import Settings
 from .image import validate_image
+from . import geometry as _geo
 from .geometry import check_face_size, check_face_pose
 from ..engine.align import align_face
+
+# Ngưỡng blur/brightness đọc từ Settings (biến môi trường) một lần, giống geometry.py.
+_cfg = Settings()
+
+MIN_BLUR_VAR: float = _cfg.min_blur_var
+MIN_BRIGHTNESS: float = _cfg.min_brightness
+MAX_BRIGHTNESS: float = _cfg.max_brightness
 
 class ImageQualityError(ValueError):
     """Readable image that does not meet face or image quality requirements."""
@@ -63,6 +72,9 @@ def check_brightness(image: np.ndarray, minimum: float = 40.0,
 def validate_face_quality(data: bytes, detector) -> dict[str, Any]:
     """Điều phối toàn bộ pipeline kiểm tra chất lượng ảnh khuôn mặt.
 
+    Hàm trả kết quả "thô"; việc định dạng response JSON (metrics phẳng, loại trùng
+    reasons, chế độ debug...) do ``build_response`` trong main.py đảm nhận.
+
     Parameters
     ----------
     data:     raw bytes của file ảnh upload
@@ -73,8 +85,9 @@ def validate_face_quality(data: bytes, detector) -> dict[str, Any]:
     dict với các khoá:
       "passed"  : bool
       "code"    : "OK" hoặc mã lỗi đầu tiên
-      "reasons" : list mã của mọi check trượt
-      "checks"  : list tất cả check dict
+      "reasons" : list mã của mọi check trượt (có thể trùng, theo thứ tự check)
+      "checks"  : list tất cả check dict {name, passed, value, rule, code}
+                  (8 check, hoặc 1 entry khi fail sớm)
       "face"    : dict bbox/det_score/landmarks/pose hoặc None nếu fail sớm
       "aligned" : np.ndarray 112x112 BGR hoặc None
     """
@@ -144,18 +157,18 @@ def validate_face_quality(data: bytes, detector) -> dict[str, Any]:
 
     # 7. Blur + Brightness trên ảnh aligned (hoặc ảnh gốc nếu align lỗi)
     check_img = aligned if aligned is not None else img
-    # Lấy giá trị thật bằng ngưỡng "không bao giờ fail", rồi tự so với ngưỡng mặc định
-    # → giá trị chính xác, không phải parse message lỗi.
-    blur_min, bright_min, bright_max = 100.0, 40.0, 220.0
+    # Lấy giá trị thật bằng ngưỡng "không bao giờ fail", rồi tự so với ngưỡng cấu hình
+    # (MIN_BLUR_VAR, MIN_BRIGHTNESS, MAX_BRIGHTNESS) → giá trị chính xác, không parse message lỗi.
+    blur_min, bright_min, bright_max = MIN_BLUR_VAR, MIN_BRIGHTNESS, MAX_BRIGHTNESS
     blur_val = check_blur(check_img, threshold=0.0)
     bright_val = check_brightness(check_img, minimum=0.0, maximum=255.0)
     all_checks.append({
         "name": "blur", "passed": blur_val >= blur_min, "value": blur_val,
-        "rule": f">= {blur_min:g} (Laplacian var)", "code": "BLURRY",
+        "rule": _blur_rule(), "code": "BLURRY",
     })
     all_checks.append({
         "name": "brightness", "passed": bright_min <= bright_val <= bright_max,
-        "value": bright_val, "rule": f"{bright_min:g} <= brightness <= {bright_max:g}",
+        "value": bright_val, "rule": _brightness_rule(),
         "code": "BAD_BRIGHTNESS",
     })
 
@@ -177,3 +190,60 @@ def validate_face_quality(data: bytes, detector) -> dict[str, Any]:
         },
         "aligned": aligned,
     }
+
+
+# ---------------------------------------------------------------------------
+# Tiêu chuẩn của 8 check — phục vụ GET /api/v1/faces/quality-config
+# ---------------------------------------------------------------------------
+
+def _blur_rule() -> str:
+    return f">= {MIN_BLUR_VAR:g} (Laplacian var)"
+
+
+def _brightness_rule() -> str:
+    return f"{MIN_BRIGHTNESS:g} <= brightness <= {MAX_BRIGHTNESS:g}"
+
+
+def quality_config() -> list[dict[str, Any]]:
+    """Ngưỡng và rule của 8 check theo đúng thứ tự pipeline.
+
+    Chuỗi ``rule`` trùng khớp với chuỗi trong từng check của validate_face_quality
+    (geometry.py định dạng rule nội tuyến nên ở đây dựng lại cùng định dạng).
+    ``metric`` là key tương ứng trong ``metrics`` của response.
+    """
+    return [
+        {"name": "face_min_side", "metric": "face_size", "code": "FACE_TOO_SMALL",
+         "min": _geo.MIN_FACE_PX, "max": None, "unit": "px",
+         "rule": f">= {_geo.MIN_FACE_PX} px",
+         "description": "Cạnh ngắn nhất của bbox khuôn mặt."},
+        {"name": "eye_distance", "metric": "eye_dist", "code": "FACE_TOO_SMALL",
+         "min": _geo.MIN_EYE_DIST_PX, "max": None, "unit": "px",
+         "rule": f">= {_geo.MIN_EYE_DIST_PX} px",
+         "description": "Khoảng cách giữa hai mắt."},
+        {"name": "det_score", "metric": "det_score", "code": "LOW_DET_SCORE",
+         "min": _geo.MIN_DET_SCORE, "max": None, "unit": None,
+         "rule": f">= {_geo.MIN_DET_SCORE}",
+         "description": "Độ tin cậy của detector."},
+        {"name": "roll", "metric": "roll", "code": "POSE_ROLL",
+         "min": -_geo.MAX_ROLL_DEG, "max": _geo.MAX_ROLL_DEG, "unit": "deg",
+         "rule": f"|roll| <= {_geo.MAX_ROLL_DEG}°",
+         "description": "Góc nghiêng đầu, tính từ đường nối hai mắt."},
+        {"name": "yaw", "metric": "yaw", "code": "POSE_YAW",
+         "min": -_geo.MAX_YAW_DEG, "max": _geo.MAX_YAW_DEG, "unit": "deg",
+         "rule": f"|yaw| <= {_geo.MAX_YAW_DEG}°",
+         "description": "Góc quay ngang, ước tính từ độ lệch ngang của mũi so với trung điểm hai mắt."},
+        {"name": "pitch", "metric": "pitch", "code": "POSE_PITCH",
+         "min": _geo.MIN_PITCH_RATIO, "max": _geo.MAX_PITCH_RATIO, "unit": "ratio",
+         "rule": f"{_geo.MIN_PITCH_RATIO} <= pitch <= {_geo.MAX_PITCH_RATIO}",
+         "description": ("Tỉ lệ khoảng cách dọc (đường nối hai mắt → mũi) / (đường nối hai mắt → miệng). "
+                         "≈ 0.5 khi mũi nằm giữa đường nối hai mắt và miệng; "
+                         "nhỏ hơn: ngửa mặt, lớn hơn: cúi mặt.")},
+        {"name": "blur", "metric": "blur", "code": "BLURRY",
+         "min": MIN_BLUR_VAR, "max": None, "unit": None,
+         "rule": _blur_rule(),
+         "description": "Phương sai Laplacian của ảnh xám đã align; càng lớn càng sắc nét."},
+        {"name": "brightness", "metric": "brightness", "code": "BAD_BRIGHTNESS",
+         "min": MIN_BRIGHTNESS, "max": MAX_BRIGHTNESS, "unit": None,
+         "rule": _brightness_rule(),
+         "description": "Độ sáng trung bình ảnh xám đã align, thang [0, 255]."},
+    ]
