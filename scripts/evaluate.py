@@ -22,7 +22,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app.config import Settings  # noqa: E402
-from app.engine import FaceEngine, NoFaceError  # noqa: E402
+from app.engine import FaceEngine, MultipleFacesError, NoFaceError  # noqa: E402
 from app.engine.align import AlignmentError  # noqa: E402
 from app.engine.image import read_image  # noqa: E402
 from app.matching import batch_cosine_similarity  # noqa: E402
@@ -63,8 +63,8 @@ def main():
             continue
         try:
             r = eng.extract(img)
-        except NoFaceError:
-            print(f"[bỏ qua] không thấy mặt: {path}")
+        except (NoFaceError, MultipleFacesError) as e:
+            print(f"[bỏ qua] không hợp lệ ({e}): {path}")
             continue
         except AlignmentError as e:
             print(f"[bỏ qua] không căn chỉnh được {path}: {e}")

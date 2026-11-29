@@ -7,7 +7,7 @@ from app.engine.retinaface import RetinaFaceDetector, decode_boxes, decode_landm
 from app.engine.utils import nms
 from app.matching import batch_cosine_similarity, cosine_distance, cosine_similarity, is_match, l2_normalize
 from app.engine.align import AlignmentError
-from app.engine.engine import NoFaceError
+from app.engine.engine import MultipleFacesError, NoFaceError
 from app.engine.image import decode_image, read_image
 
 
@@ -246,27 +246,42 @@ def test_upright_pixels_coordinates_and_compensation(angle, asymmetric_image, fa
     assert r.roll_degrees == pytest.approx(roll_angle_degrees(face.kps))
 
 
-def test_multiface_uses_area_times_score_and_filters_size(asymmetric_image, face_factory, engine_factory):
+def test_multiface_rejected_and_filters_size(asymmetric_image, face_factory, engine_factory):
     small = face_factory((0, 0, 39, 150), 1.0)
     large = face_factory((0, 0, 100, 100), 0.5)  # 5000
     main = face_factory((10, 10, 90, 90), 0.9)   # 5760
     boundary = face_factory((0, 0, 40, 40), 0.9)
     eng = engine_factory(lambda img: [small, large, main, boundary])
-    r = eng.extract(asymmetric_image)
-    assert r.face_count == 3 and r.rotation_applied == 0
-    assert r.det_score == main.score
-    np.testing.assert_array_equal(r.bbox, main.bbox)
-    assert len(eng.detector.seen) == 1 and r.aligned is None
+    with pytest.raises(MultipleFacesError) as exc_info:
+        eng.extract(asymmetric_image)
+    assert exc_info.value.count == 3
+    assert "3 khuôn mặt" in str(exc_info.value)
+    # Đảm bảo không gọi recognizer hoặc align
+    assert eng.recognizer.seen == []
+    # Test _pick_main trực tiếp cũng từ chối khi > 1 mặt
+    with pytest.raises(MultipleFacesError) as exc_info2:
+        eng._pick_main([large, main, boundary])
+    assert exc_info2.value.count == 3
 
 
 def test_small_face_does_not_stop_orientation_search(asymmetric_image, face_factory, engine_factory):
     small, valid = face_factory((0, 0, 39, 100)), face_factory()
-    second = face_factory((0, 0, 40, 40))
-    eng = engine_factory(lambda img: [valid, second, small]
+    eng = engine_factory(lambda img: [valid, small]
                          if np.array_equal(img, asymmetric_image) else [small])
     r = eng.extract(np.rot90(asymmetric_image).copy())
-    assert r.rotation_applied == 90 and r.face_count == 2
+    assert r.rotation_applied == 90 and r.face_count == 1
     np.testing.assert_array_equal(r.bbox, valid.bbox)
+
+
+def test_multiface_in_rotated_orientation_rejected(asymmetric_image, face_factory, engine_factory):
+    small = face_factory((0, 0, 39, 100))
+    valid1, valid2 = face_factory(), face_factory((10, 10, 80, 80))
+    eng = engine_factory(lambda img: [valid1, valid2, small]
+                         if np.array_equal(img, asymmetric_image) else [small])
+    with pytest.raises(MultipleFacesError) as exc_info:
+        eng.extract(np.rot90(asymmetric_image).copy())
+    assert exc_info.value.count == 2
+    assert eng.recognizer.seen == []
 
 
 @pytest.mark.parametrize('too_small', [False, True])

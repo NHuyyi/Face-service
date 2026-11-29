@@ -95,7 +95,7 @@ def load_tflite(path):
         try:
             from tflite_runtime.interpreter import Interpreter
         except ImportError:
-            from tensorflow.lite import Interpreter
+            from tensorflow.lite import Interpreter  # type: ignore
     it = Interpreter(model_path=path)
     it.allocate_tensors()
     inp, out = it.get_input_details()[0], it.get_output_details()[0]
@@ -153,7 +153,7 @@ def main():
     import cv2
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from app.config import Settings
-    from app.engine import FaceEngine, NoFaceError
+    from app.engine import FaceEngine, MultipleFacesError, NoFaceError
     from app.engine.align import align_face
 
     eng = FaceEngine(Settings())
@@ -168,9 +168,9 @@ def main():
             skipped.append((path, "không đọc được")); continue
         try:
             upright, faces, angle = eng._detect_upright(img)
-        except NoFaceError:
-            skipped.append((path, "không thấy mặt")); continue
-        face = eng._pick_main(faces)
+            face = eng._pick_main(faces)
+        except (NoFaceError, MultipleFacesError) as e:
+            skipped.append((path, str(e))); continue
         aligned = align_face(upright, face.kps, 112)
         e_new = eng.recognizer.embed(aligned)
         e_oal = old_embedding_aligned(old, aligned)
