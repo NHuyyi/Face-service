@@ -15,7 +15,7 @@ import cv2 as _cv2
 
 from .config import Settings
 from .db import FaceStore
-from .engine import FaceEngine, FaceResult, NoFaceError
+from .engine import FaceEngine, FaceResult, MultipleFacesError, NoFaceError
 from .engine.align import AlignmentError
 from .engine.image import decode_image
 from .matching import EMBEDDING_DIM, batch_cosine_similarity, cosine_similarity, is_match
@@ -175,11 +175,19 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
     def run_extract(eng, img: np.ndarray, detector: Optional[str] = None, extract_192: bool = False) -> FaceResult:
         try:
             try:
-                return eng.extract(img, detector_backend=detector, extract_192=extract_192)
+                res = eng.extract(img, detector_backend=detector, extract_192=extract_192)
             except TypeError:
-                return eng.extract(img)
+                res = eng.extract(img)
         except (NoFaceError, AlignmentError) as e:
             raise HTTPException(422, str(e))
+        except MultipleFacesError as e:
+            raise HTTPException(422, str(e))
+
+        if getattr(res, "face_count", 1) > 1:
+            raise HTTPException(422, f"Ảnh có nhiều hơn một khuôn mặt (phát hiện {res.face_count} khuôn mặt). Vui lòng chỉ chụp đúng một người.")
+        if getattr(res, "face_count", 1) == 0:
+            raise HTTPException(422, "Không phát hiện được khuôn mặt hợp lệ trong ảnh")
+        return res
 
     # ---- endpoints ----------------------------------------------------------------
     @app.get("/health")

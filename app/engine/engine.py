@@ -29,6 +29,12 @@ class NoFaceError(Exception):
     pass
 
 
+class MultipleFacesError(Exception):
+    def __init__(self, count: int, message: Optional[str] = None):
+        self.count = count
+        super().__init__(message or f"Ảnh có nhiều hơn một khuôn mặt (phát hiện {count} khuôn mặt). Vui lòng chỉ chụp đúng một người.")
+
+
 @dataclass
 class FaceResult:
     embedding: np.ndarray       # (512,) float32, L2-normalized
@@ -99,8 +105,11 @@ class FaceEngine:
 
     @staticmethod
     def _pick_main(faces: List[DetectedFace]) -> DetectedFace:
-        # Chọn theo diện tích nhân điểm phát hiện ở hướng đầu tiên hợp lệ.
-        return max(faces, key=lambda f: f.area * f.score)
+        if len(faces) > 1:
+            raise MultipleFacesError(len(faces))
+        if not faces:
+            raise NoFaceError("Không phát hiện được khuôn mặt hợp lệ trong ảnh")
+        return faces[0]
 
     def extract(self, img_bgr: np.ndarray, keep_aligned: bool = False,
                 detector_backend: Optional[str] = None,
@@ -109,7 +118,9 @@ class FaceEngine:
         det_name = (detector_backend or getattr(self.s, "detector_backend", "retinaface")).lower()
 
         upright, faces, angle = self._detect_upright(img_bgr, detector=det)
-        face = self._pick_main(faces)
+        if len(faces) > 1:
+            raise MultipleFacesError(len(faces))
+        face = faces[0]
         aligned = align_face(upright, face.kps, 112)
         emb = self.recognizer.embed(aligned)
 
