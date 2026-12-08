@@ -28,7 +28,7 @@ class Settings:
     det_input_size: int = field(default_factory=lambda: int(_env("DET_INPUT_SIZE", "640")))
     min_face_size: int = field(default_factory=lambda: int(_env("MIN_FACE_SIZE", "40")))
 
-    # Ngưỡng cosine similarity cho ArcFace w600k_r50. Hãy hiệu chỉnh bằng scripts/evaluate.py
+    # Ngưỡng cosine similarity cho ArcFace w600k_r50  kết quả từ file test calibration_result_512.json)
     match_threshold: float = field(default_factory=lambda: float(_env("MATCH_THRESHOLD", "0.40")))
     # Ngưỡng tạm thời cho ArcFace w600k_mbf (chưa hiệu chỉnh benchmark độc lập, không mặc định tối ưu)
     mbf_match_threshold: float = field(default_factory=lambda: float(_env("MBF_MATCH_THRESHOLD", "0.40")))

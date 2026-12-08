@@ -268,7 +268,6 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
 
     @app.post("/v1/faces/{face_id}/match", response_model=MatchResponse, dependencies=[Depends(check_key)])
     async def match_with_stored(face_id: str, file: UploadFile = File(...),
-                                threshold: Optional[float] = Form(None, description="Ngưỡng (mặc định theo model)"),
                                 model: Optional[str] = Form(None, description="r50 (mặc định) hoặc mbf"),
                                 eng=Depends(get_engine), db: FaceStore = Depends(get_store),
                                 c: Settings = Depends(get_cfg)):
@@ -293,7 +292,7 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
                 422,
                 f"Model không khớp: bản ghi '{face_id}' thuộc model '{ref.model}', nhận '{actual_model}'.",
             )
-        thr = _threshold_for_model(c, ref.model, threshold)
+        thr = _threshold_for_model(c, ref.model, None)
         sim = cosine_similarity(ref.embedding, r.embedding)
         ok = is_match(sim, thr)
         return MatchResponse(result=_result_text(ok), match=int(ok), similarity=sim, distance=1 - sim,
@@ -301,7 +300,6 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
 
     @app.post("/v1/compare", response_model=MatchResponse, dependencies=[Depends(check_key)])
     async def compare(file_a: UploadFile = File(...), file_b: UploadFile = File(...),
-                      threshold: Optional[float] = Form(None, description="Ngưỡng so khớp (mặc định theo model)"),
                       model: Optional[str] = Form(None, description="r50 (mặc định) hoặc mbf"),
                       eng=Depends(get_engine), c: Settings = Depends(get_cfg)):
         """So khớp trực tiếp 2 ảnh cùng model, không lưu DB."""
@@ -315,7 +313,7 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
         mb = getattr(rb, "model_name", model_key)
         if ma != mb:
             raise HTTPException(422, f"Model không khớp giữa 2 ảnh: '{ma}' vs '{mb}'.")
-        thr = _threshold_for_model(c, ma, threshold)
+        thr = _threshold_for_model(c, ma, None)
         sim = cosine_similarity(ra.embedding, rb.embedding)
         ok = is_match(sim, thr)
         return MatchResponse(result=_result_text(ok), match=int(ok), similarity=sim, distance=1 - sim,
@@ -323,7 +321,6 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
 
     @app.post("/v1/identify", response_model=IdentifyResponse, dependencies=[Depends(check_key)])
     async def identify(file: UploadFile = File(...), top_k: int = Form(5),
-                       threshold: Optional[float] = Form(None, description="Ngưỡng so khớp (mặc định theo model)"),
                        model: Optional[str] = Form(None, description="r50 (mặc định) hoặc mbf"),
                        eng=Depends(get_engine), db: FaceStore = Depends(get_store), c: Settings = Depends(get_cfg)):
         """1:N – tìm các vector giống nhất trong DB cùng model (1 phép nhân ma trận NumPy)."""
@@ -333,7 +330,7 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
             raise HTTPException(422, str(e))
         r = run_extract(eng, await read_image(file, c), model=model_key)
         actual_model = getattr(r, "model_name", model_key)
-        thr = _threshold_for_model(c, actual_model, threshold)
+        thr = _threshold_for_model(c, actual_model, None)
         meta, mat = db.gallery(model=actual_model)
         sims = batch_cosine_similarity(r.embedding, mat)
         order = np.argsort(-sims)[:max(1, min(top_k, 50))]
