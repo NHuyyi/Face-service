@@ -1,0 +1,502 @@
+{
+  "started_at": "2026-12-11T13:53:25.811+07:00",
+  "uvicorn_pid": 5276,
+  "topology": "single_process",
+  "monitored_pids": [
+    5276
+  ],
+  "initial_ram": {
+    "ram_pct": 85.1,
+    "used_mb": 6271.11,
+    "avail_mb": 1094.11,
+    "total_gb": 7.19
+  },
+  "initial_health": {
+    "ok": true,
+    "status": 200,
+    "body": "{\"status\":\"ok\",\"dim\":512,\"detector\":\"retinaface\",\"threshold\":0.4,\"stored_vectors\":8}"
+  },
+  "smoke_validation": {
+    "r50": {
+      "http_status": 200,
+      "category": "success",
+      "model_returned": "r50",
+      "dim_returned": 512,
+      "has_embedding_192": false,
+      "latency_ms": 454.66,
+      "error": ""
+    },
+    "mbf": {
+      "http_status": 200,
+      "category": "success",
+      "model_returned": "mbf",
+      "dim_returned": 512,
+      "has_embedding_192": false,
+      "latency_ms": 316.12,
+      "error": ""
+    }
+  },
+  "runs": [
+    {
+      "model": "r50",
+      "concurrency": 1,
+      "duration_s": 180,
+      "status": "COMPLETED",
+      "returncode": 0,
+      "run_dir": "f:\\Project_HKDN\\Project_HKDN\\Face-service\\reports\\face_model_benchmark\\04_STRESS_RELIABILITY\\results\\async\\r50_c1_20261211_135326",
+      "pre_health": {
+        "ok": true,
+        "status": 200,
+        "body": "{\"status\":\"ok\",\"dim\":512,\"detector\":\"retinaface\",\"threshold\":0.4,\"stored_vectors\":8}"
+      },
+      "post_health": {
+        "ok": true,
+        "status": 200,
+        "body": "{\"status\":\"ok\",\"dim\":512,\"detector\":\"retinaface\",\"threshold\":0.4,\"stored_vectors\":8}"
+      },
+      "pre_ram": {
+        "ram_pct": 87.0,
+        "used_mb": 6404.45,
+        "avail_mb": 960.77,
+        "total_gb": 7.19
+      },
+      "post_ram": {
+        "ram_pct": 86.5,
+        "used_mb": 6367.66,
+        "avail_mb": 997.55,
+        "total_gb": 7.19
+      },
+      "stop_reason": "completed_duration",
+      "summary": {
+        "tool": "concurrent_api_stress.py",
+        "tool_version": "1.0.0",
+        "started_at": "2026-12-11T13:53:26.220+07:00",
+        "ended_at": "2026-12-11T13:56:26.707+07:00",
+        "model": "r50",
+        "api_url": "http://127.0.0.1:8000/v1/embeddings?model=r50&detector=retinaface&include_192=false",
+        "detector": "retinaface",
+        "include_192": false,
+        "configured_concurrency": 1,
+        "actual_peak_concurrency": 1,
+        "configured_duration_seconds": 180.0,
+        "timeout_seconds": 30.0,
+        "dataset_count": 24,
+        "requests": {
+          "total": 373,
+          "successful": 373,
+          "failed": 0,
+          "success_rate_pct": 100.0,
+          "error_rate_pct": 0.0
+        },
+        "http_status_distribution": {
+          "200": 373
+        },
+        "latency": {
+          "unit": "ms",
+          "percentile_method": "linear_interpolation",
+          "min": 291.792,
+          "max": 763.951,
+          "average": 483.784,
+          "p50": 511.213,
+          "p95": 619.639,
+          "p99": 705.403
+        },
+        "throughput": {
+          "total_rps": 2.0665,
+          "successful_rps": 2.0665,
+          "completed_requests": 373,
+          "elapsed_seconds": 180.5
+        },
+        "reliability": {
+          "timeout_count": 0,
+          "connection_error_count": 0,
+          "http_4xx_count": 0,
+          "http_5xx_count": 0,
+          "invalid_json_count": 0,
+          "invalid_embedding_count": 0,
+          "unexpected_response_count": 0,
+          "cancelled_count": 0
+        },
+        "resources": {
+          "samples_count": 90,
+          "uvicorn_pid": 5276,
+          "uvicorn_cpu_pct": {
+            "avg": 656.45,
+            "max": 757.2
+          },
+          "uvicorn_rss_mb": {
+            "avg": 499.09,
+            "max": 527.73
+          },
+          "host_cpu_pct": {
+            "avg": 77.08,
+            "max": 94.7
+          },
+          "host_ram_pct": {
+            "avg": 88.28,
+            "max": 90.5
+          },
+          "host_ram_avail_mb_min": 702.04
+        },
+        "stop_reason": "completed_duration"
+      }
+    },
+    {
+      "model": "r50",
+      "concurrency": 2,
+      "duration_s": 300,
+      "status": "COMPLETED",
+      "returncode": 0,
+      "run_dir": "f:\\Project_HKDN\\Project_HKDN\\Face-service\\reports\\face_model_benchmark\\04_STRESS_RELIABILITY\\results\\async\\r50_c2_20261211_135630",
+      "pre_health": {
+        "ok": true,
+        "status": 200,
+        "body": "{\"status\":\"ok\",\"dim\":512,\"detector\":\"retinaface\",\"threshold\":0.4,\"stored_vectors\":8}"
+      },
+      "post_health": {
+        "ok": true,
+        "status": 200,
+        "body": "{\"status\":\"ok\",\"dim\":512,\"detector\":\"retinaface\",\"threshold\":0.4,\"stored_vectors\":8}"
+      },
+      "pre_ram": {
+        "ram_pct": 87.7,
+        "used_mb": 6460.36,
+        "avail_mb": 904.85,
+        "total_gb": 7.19
+      },
+      "post_ram": {
+        "ram_pct": 86.9,
+        "used_mb": 6401.02,
+        "avail_mb": 964.19,
+        "total_gb": 7.19
+      },
+      "stop_reason": "completed_duration",
+      "summary": {
+        "tool": "concurrent_api_stress.py",
+        "tool_version": "1.0.0",
+        "started_at": "2026-12-11T13:56:30.318+07:00",
+        "ended_at": "2026-12-11T14:01:31.020+07:00",
+        "model": "r50",
+        "api_url": "http://127.0.0.1:8000/v1/embeddings?model=r50&detector=retinaface&include_192=false",
+        "detector": "retinaface",
+        "include_192": false,
+        "configured_concurrency": 2,
+        "actual_peak_concurrency": 2,
+        "configured_duration_seconds": 300.0,
+        "timeout_seconds": 30.0,
+        "dataset_count": 24,
+        "requests": {
+          "total": 770,
+          "successful": 770,
+          "failed": 0,
+          "success_rate_pct": 100.0,
+          "error_rate_pct": 0.0
+        },
+        "http_status_distribution": {
+          "200": 770
+        },
+        "latency": {
+          "unit": "ms",
+          "percentile_method": "linear_interpolation",
+          "min": 293.385,
+          "max": 1637.775,
+          "average": 778.963,
+          "p50": 696.482,
+          "p95": 1140.935,
+          "p99": 1550.821
+        },
+        "throughput": {
+          "total_rps": 2.5607,
+          "successful_rps": 2.5607,
+          "completed_requests": 770,
+          "elapsed_seconds": 300.703
+        },
+        "reliability": {
+          "timeout_count": 0,
+          "connection_error_count": 0,
+          "http_4xx_count": 0,
+          "http_5xx_count": 0,
+          "invalid_json_count": 0,
+          "invalid_embedding_count": 0,
+          "unexpected_response_count": 0,
+          "cancelled_count": 0
+        },
+        "resources": {
+          "samples_count": 150,
+          "uvicorn_pid": 5276,
+          "uvicorn_cpu_pct": {
+            "avg": 692.22,
+            "max": 765.4
+          },
+          "uvicorn_rss_mb": {
+            "avg": 419.1,
+            "max": 441.82
+          },
+          "host_cpu_pct": {
+            "avg": 71.48,
+            "max": 85.6
+          },
+          "host_ram_pct": {
+            "avg": 84.72,
+            "max": 90.0
+          },
+          "host_ram_avail_mb_min": 735.34
+        },
+        "stop_reason": "completed_duration"
+      }
+    },
+    {
+      "model": "r50",
+      "concurrency": 5,
+      "duration_s": 300,
+      "status": "COMPLETED",
+      "returncode": 0,
+      "run_dir": "f:\\Project_HKDN\\Project_HKDN\\Face-service\\reports\\face_model_benchmark\\04_STRESS_RELIABILITY\\results\\async\\r50_c5_20261211_140134",
+      "pre_health": {
+        "ok": true,
+        "status": 200,
+        "body": "{\"status\":\"ok\",\"dim\":512,\"detector\":\"retinaface\",\"threshold\":0.4,\"stored_vectors\":8}"
+      },
+      "post_health": {
+        "ok": true,
+        "status": 200,
+        "body": "{\"status\":\"ok\",\"dim\":512,\"detector\":\"retinaface\",\"threshold\":0.4,\"stored_vectors\":8}"
+      },
+      "pre_ram": {
+        "ram_pct": 90.6,
+        "used_mb": 6674.89,
+        "avail_mb": 690.32,
+        "total_gb": 7.19
+      },
+      "post_ram": {
+        "ram_pct": 83.9,
+        "used_mb": 6180.49,
+        "avail_mb": 1184.72,
+        "total_gb": 7.19
+      },
+      "stop_reason": "completed_duration",
+      "summary": {
+        "tool": "concurrent_api_stress.py",
+        "tool_version": "1.0.0",
+        "started_at": "2026-12-11T14:01:34.672+07:00",
+        "ended_at": "2026-12-11T14:06:37.161+07:00",
+        "model": "r50",
+        "api_url": "http://127.0.0.1:8000/v1/embeddings?model=r50&detector=retinaface&include_192=false",
+        "detector": "retinaface",
+        "include_192": false,
+        "configured_concurrency": 5,
+        "actual_peak_concurrency": 5,
+        "configured_duration_seconds": 300.0,
+        "timeout_seconds": 30.0,
+        "dataset_count": 24,
+        "requests": {
+          "total": 652,
+          "successful": 652,
+          "failed": 0,
+          "success_rate_pct": 100.0,
+          "error_rate_pct": 0.0
+        },
+        "http_status_distribution": {
+          "200": 652
+        },
+        "latency": {
+          "unit": "ms",
+          "percentile_method": "linear_interpolation",
+          "min": 486.693,
+          "max": 5151.173,
+          "average": 2297.064,
+          "p50": 2273.885,
+          "p95": 3282.943,
+          "p99": 4328.304
+        },
+        "throughput": {
+          "total_rps": 2.1554,
+          "successful_rps": 2.1554,
+          "completed_requests": 652,
+          "elapsed_seconds": 302.5
+        },
+        "reliability": {
+          "timeout_count": 0,
+          "connection_error_count": 0,
+          "http_4xx_count": 0,
+          "http_5xx_count": 0,
+          "invalid_json_count": 0,
+          "invalid_embedding_count": 0,
+          "unexpected_response_count": 0,
+          "cancelled_count": 0
+        },
+        "resources": {
+          "samples_count": 150,
+          "uvicorn_pid": 5276,
+          "uvicorn_cpu_pct": {
+            "avg": 680.39,
+            "max": 750.1
+          },
+          "uvicorn_rss_mb": {
+            "avg": 419.56,
+            "max": 435.27
+          },
+          "host_cpu_pct": {
+            "avg": 73.39,
+            "max": 90.8
+          },
+          "host_ram_pct": {
+            "avg": 85.6,
+            "max": 91.6
+          },
+          "host_ram_avail_mb_min": 620.65
+        },
+        "stop_reason": "completed_duration"
+      }
+    },
+    {
+      "model": "r50",
+      "concurrency": 8,
+      "duration_s": 300,
+      "status": "COMPLETED",
+      "returncode": 0,
+      "run_dir": "f:\\Project_HKDN\\Project_HKDN\\Face-service\\reports\\face_model_benchmark\\04_STRESS_RELIABILITY\\results\\async\\r50_c8_20261211_140640",
+      "pre_health": {
+        "ok": true,
+        "status": 200,
+        "body": "{\"status\":\"ok\",\"dim\":512,\"detector\":\"retinaface\",\"threshold\":0.4,\"stored_vectors\":8}"
+      },
+      "post_health": {
+        "ok": false,
+        "status": 0,
+        "error": "URLError: <urlopen error [WinError 10061] No connection could be made because the target machine actively refused it>"
+      },
+      "pre_ram": {
+        "ram_pct": 86.8,
+        "used_mb": 6396.41,
+        "avail_mb": 968.8,
+        "total_gb": 7.19
+      },
+      "post_ram": {
+        "ram_pct": 79.3,
+        "used_mb": 5839.09,
+        "avail_mb": 1526.12,
+        "total_gb": 7.19
+      },
+      "stop_reason": "safety_stop_consecutive_connection_errors (5)",
+      "summary": {
+        "tool": "concurrent_api_stress.py",
+        "tool_version": "1.0.0",
+        "started_at": "2026-12-11T14:06:40.733+07:00",
+        "ended_at": "2026-12-11T14:09:21.122+07:00",
+        "model": "r50",
+        "api_url": "http://127.0.0.1:8000/v1/embeddings?model=r50&detector=retinaface&include_192=false",
+        "detector": "retinaface",
+        "include_192": false,
+        "configured_concurrency": 8,
+        "actual_peak_concurrency": 8,
+        "configured_duration_seconds": 300.0,
+        "timeout_seconds": 30.0,
+        "dataset_count": 24,
+        "requests": {
+          "total": 375,
+          "successful": 360,
+          "failed": 15,
+          "success_rate_pct": 96.0,
+          "error_rate_pct": 4.0
+        },
+        "http_status_distribution": {
+          "0": 15,
+          "200": 360
+        },
+        "latency": {
+          "unit": "ms",
+          "percentile_method": "linear_interpolation",
+          "min": 4.497,
+          "max": 8344.292,
+          "average": 3330.837,
+          "p50": 3145.193,
+          "p95": 5354.098,
+          "p99": 7534.194
+        },
+        "throughput": {
+          "total_rps": 2.338,
+          "successful_rps": 2.2445,
+          "completed_requests": 375,
+          "elapsed_seconds": 160.391
+        },
+        "reliability": {
+          "timeout_count": 0,
+          "connection_error_count": 15,
+          "http_4xx_count": 0,
+          "http_5xx_count": 0,
+          "invalid_json_count": 0,
+          "invalid_embedding_count": 0,
+          "unexpected_response_count": 0,
+          "cancelled_count": 0
+        },
+        "resources": {
+          "samples_count": 79,
+          "uvicorn_pid": 5276,
+          "uvicorn_cpu_pct": {
+            "avg": 675.99,
+            "max": 743.3
+          },
+          "uvicorn_rss_mb": {
+            "avg": 421.46,
+            "max": 436.11
+          },
+          "host_cpu_pct": {
+            "avg": 73.19,
+            "max": 87.6
+          },
+          "host_ram_pct": {
+            "avg": 86.02,
+            "max": 90.0
+          },
+          "host_ram_avail_mb_min": 737.95
+        },
+        "stop_reason": "safety_stop_consecutive_connection_errors (5)"
+      }
+    },
+    {
+      "model": "r50",
+      "concurrency": 10,
+      "duration_s": 300,
+      "status": "SKIPPED",
+      "reason": "global_safety_stop: health_check_failed_after_r50_c8"
+    },
+    {
+      "model": "mbf",
+      "concurrency": 1,
+      "duration_s": 180,
+      "status": "SKIPPED",
+      "reason": "global_safety_stop: health_check_failed_after_r50_c8"
+    },
+    {
+      "model": "mbf",
+      "concurrency": 2,
+      "duration_s": 300,
+      "status": "SKIPPED",
+      "reason": "global_safety_stop: health_check_failed_after_r50_c8"
+    },
+    {
+      "model": "mbf",
+      "concurrency": 5,
+      "duration_s": 300,
+      "status": "SKIPPED",
+      "reason": "global_safety_stop: health_check_failed_after_r50_c8"
+    },
+    {
+      "model": "mbf",
+      "concurrency": 8,
+      "duration_s": 300,
+      "status": "SKIPPED",
+      "reason": "global_safety_stop: health_check_failed_after_r50_c8"
+    },
+    {
+      "model": "mbf",
+      "concurrency": 10,
+      "duration_s": 300,
+      "status": "SKIPPED",
+      "reason": "global_safety_stop: health_check_failed_after_r50_c8"
+    }
+  ],
+  "global_stop_reason": "health_check_failed_after_r50_c8",
+  "ended_at": "2026-12-11T14:09:26.200+07:00"
+}
