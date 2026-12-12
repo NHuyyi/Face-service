@@ -1,0 +1,42 @@
+{
+  "_comment": "Cấu hình khởi đầu (provisional) cho Phase 2+ Pilot & Benchmark. Chưa phải kết luận năng lực hệ thống.",
+  "service": {
+    "base_url_env": "FACE_SERVICE_URL",
+    "api_key_env": "FACE_SERVICE_API_KEY",
+    "endpoint": "/v1/embeddings",
+    "workers": 1,
+    "threshold_reference": 0.40
+  },
+  "defaults": {
+    "model": "r50",
+    "models_to_benchmark_sequentially": ["r50", "mbf"],
+    "detector": "retinaface",
+    "include_192": false,
+    "request_timeout": 30.0,
+    "wait_time_min": 0.5,
+    "wait_time_max": 1.5
+  },
+  "scenarios": {
+    "load": {
+      "description": "Đánh giá tải hoạt động bình thường (chạy tuần tự R50 rồi MBF)",
+      "concurrent_users_levels": [1, 2, 5],
+      "duration_per_level_minutes": "3-5"
+    },
+    "stress": {
+      "description": "Tăng tải tìm điểm suy giảm và nghẽn cổ chai",
+      "concurrent_users_levels": [5, 10, 20],
+      "duration_per_level_minutes": 5
+    },
+    "spike": {
+      "description": "Tăng tải đột ngột từ tải thấp lên tải cao trong 1-2 phút rồi quan sát phục hồi",
+      "baseline_users": 1,
+      "spike_users": 15,
+      "spike_window_minutes": "1-2"
+    },
+    "soak": {
+      "description": "Duy trì tải ổn định kéo dài để kiểm tra memory leak và độ ổn định",
+      "concurrent_users": 5,
+      "duration_minutes": 30
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "tool": "concurrent_api_stress.py",
+  "tool_version": "1.0.0",
+  "started_at": "2026-12-11T14:01:34.672+07:00",
+  "ended_at": "2026-12-11T14:06:37.161+07:00",
+  "model": "r50",
+  "api_url": "http://127.0.0.1:8000/v1/embeddings?model=r50&detector=retinaface&include_192=false",
+  "detector": "retinaface",
+  "include_192": false,
+  "configured_concurrency": 5,
+  "actual_peak_concurrency": 5,
+  "configured_duration_seconds": 300.0,
+  "timeout_seconds": 30.0,
+  "dataset_count": 24,
+  "requests": {
+    "total": 652,
+    "successful": 652,
+    "failed": 0,
+    "success_rate_pct": 100.0,
+    "error_rate_pct": 0.0
+  },
+  "http_status_distribution": {
+    "200": 652
+  },
+  "latency": {
+    "unit": "ms",
+    "percentile_method": "linear_interpolation",
+    "min": 486.693,
+    "max": 5151.173,
+    "average": 2297.064,
+    "p50": 2273.885,
+    "p95": 3282.943,
+    "p99": 4328.304
+  },
+  "throughput": {
+    "total_rps": 2.1554,
+    "successful_rps": 2.1554,
+    "completed_requests": 652,
+    "elapsed_seconds": 302.5
+  },
+  "reliability": {
+    "timeout_count": 0,
+    "connection_error_count": 0,
+    "http_4xx_count": 0,
+    "http_5xx_count": 0,
+    "invalid_json_count": 0,
+    "invalid_embedding_count": 0,
+    "unexpected_response_count": 0,
+    "cancelled_count": 0
+  },
+  "resources": {
+    "samples_count": 150,
+    "uvicorn_pid": 5276,
+    "uvicorn_cpu_pct": {
+      "avg": 680.39,
+      "max": 750.1
+    },
+    "uvicorn_rss_mb": {
+      "avg": 419.56,
+      "max": 435.27
+    },
+    "host_cpu_pct": {
+      "avg": 73.39,
+      "max": 90.8
+    },
+    "host_ram_pct": {
+      "avg": 85.6,
+      "max": 91.6
+    },
+    "host_ram_avail_mb_min": 620.65
+  },
+  "stop_reason": "completed_duration"
+}

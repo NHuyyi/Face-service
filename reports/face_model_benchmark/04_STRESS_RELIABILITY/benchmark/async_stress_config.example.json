@@ -1,0 +1,17 @@
+{
+  "_comment": "Cấu hình mẫu an toàn cho máy 8 GB RAM khi chạy concurrent_api_stress.py",
+  "model": "r50",
+  "concurrency": 2,
+  "duration": 180,
+  "spawn_rate": 1.0,
+  "timeout": 30.0,
+  "max_requests": null,
+  "base_url": "http://127.0.0.1:8000",
+  "detector": "retinaface",
+  "include_192": false,
+  "monitor_interval": 2.0,
+  "max_start_ram": 80.0,
+  "stop_ram": 90.0,
+  "order": "sequential",
+  "seed": 42
+}

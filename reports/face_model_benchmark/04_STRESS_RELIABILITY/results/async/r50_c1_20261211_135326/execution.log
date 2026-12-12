@@ -1,0 +1,3 @@
+2026-12-11 13:53:26,212 [INFO] Preflight PID OK: topology=single_process, monitored_pids=[5276]
+2026-12-11 13:53:26,220 [INFO] Starting async stress: tool=1.0.0, model=r50, concurrency=1, duration=180.0s, timeout=30.0s, dataset=24, topology=single_process, url=http://127.0.0.1:8000/v1/embeddings?model=r50&detector=retinaface&include_192=false
+2026-12-11 13:56:26,722 [INFO] Completed run: total=373, success=373, failed=0, total_rps=2.067, stop_reason=completed_duration
