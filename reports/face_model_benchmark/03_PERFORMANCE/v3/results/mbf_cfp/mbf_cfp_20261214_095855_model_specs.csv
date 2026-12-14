@@ -1,0 +1,2 @@
+﻿model,model_path,model_size_mb,model_sha256,recognizer_init_ms,detector_init_ms,input_name,input_shape,input_type,output_name,output_shape,output_type,providers,onnxruntime_version,opencv_version,numpy_version,python_version
+mbf,models\w600k_mbf.onnx,12.985323905944824,9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f,61.860499990871176,349.48680001252797,input.1,"['None', 3, 112, 112]",tensor(float),516,"[1, 512]",tensor(float),['CPUExecutionProvider'],1.31.1,5.0.0,1.26.4,3.11.9

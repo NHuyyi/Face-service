@@ -1,0 +1,16 @@
+﻿key,value
+benchmark_version,v2
+preprocessing_version,bgr112_rgb_swap_norm127_5_l2_v1
+providers,CPUExecutionProvider
+detector,models\retinaface.onnx
+detector_sha256,ed011b65dcc7e3f10f307c3d013bf2d0260ded5007314a96fb20339322463544
+det_score_threshold,0.5
+det_nms_threshold,0.4
+det_input_size,640
+min_face_size,40
+production_match_threshold,0.4
+r50_model,models\w600k_r50.onnx
+r50_sha256,4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43
+mbf_model,models\w600k_mbf.onnx
+mbf_sha256,9cc6e4a75f0e2bf0b1aed94578f144d15175f357bdc05e815e5c4a02b319eb4f
+warmup_calls_per_recognizer,20

@@ -1,0 +1,2 @@
+﻿model,model_path,model_size_mb,model_sha256,recognizer_init_ms,detector_init_ms,input_name,input_shape,input_type,output_name,output_shape,output_type,providers,onnxruntime_version,opencv_version,numpy_version,python_version
+r50,models\w600k_r50.onnx,166.3054084777832,4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43,379.9652000016067,314.081200005603,input.1,"['None', 3, 112, 112]",tensor(float),683,"[1, 512]",tensor(float),['CPUExecutionProvider'],1.31.1,5.0.0,1.26.4,3.11.9
