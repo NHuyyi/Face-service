@@ -241,7 +241,7 @@ def assess_face(img: np.ndarray, face: DetectedFace, cfg: Settings, models: dict
     if cfg.screen_occlusion:
         first_code = cover_reason(reasons, first_code)
     if cfg.quality_retake_first and not usable:
-        first_code = next((code for code in ("FACE_TOO_SMALL", "BAD_BRIGHTNESS", "BLURRY",
+        first_code = next((code for code in ("FACE_TOO_SMALL", "FACE_TOO_FAR", "BAD_BRIGHTNESS", "BLURRY",
                           "POSE_YAW", "POSE_ROLL", "POSE_PITCH") if code in reasons), first_code)
 
     h, w = img.shape[:2]

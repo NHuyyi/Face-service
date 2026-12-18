@@ -26,7 +26,7 @@ def measure(image: np.ndarray, bbox: np.ndarray, aligned: np.ndarray, cfg: Setti
     h, w = image.shape[:2]
     x, y, right, bottom = map(float, bbox)
     area = (right - x) * (bottom - y) / (w * h)
-    offset = max(abs((x + right) / w - 1), abs((y + bottom) / h - 1)) / 2
+    offset = max(abs(x + right - w) / w, abs(y + bottom - h) / h) / 2
     edge = min(x / w, y / h, 1 - right / w, 1 - bottom / h)
     checks = []
 
@@ -37,7 +37,7 @@ def measure(image: np.ndarray, bbox: np.ndarray, aligned: np.ndarray, cfg: Setti
 
     if cfg.enable_position_check:
         record("edge", "FACE_CROPPED", edge, cfg.min_edge_margin, True)
-        record("min_area", "FACE_TOO_SMALL", area, cfg.min_face_area_ratio, True)
+        record("min_area", "FACE_TOO_FAR", area, cfg.min_face_area_ratio, True)
         record("max_area", "FACE_TOO_CLOSE", area, cfg.max_face_area_ratio, False)
         record("offset", "FACE_OFF_CENTER", offset, cfg.max_face_center_offset, False)
     if cfg.enable_lighting_check:

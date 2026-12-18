@@ -49,7 +49,7 @@ def test_light_boundary(delta, reverse):
     ((20, 20, 80, 80), "OK"), ((0, 20, 80, 80), "FACE_CROPPED"),
     ((20, 0, 80, 80), "FACE_CROPPED"), ((20, 20, 100, 80), "FACE_CROPPED"),
     ((20, 20, 80, 100), "FACE_CROPPED"), ((2, 2, 98, 98), "FACE_TOO_CLOSE"),
-    ((45, 45, 55, 55), "FACE_TOO_SMALL"), ((2, 30, 40, 70), "FACE_OFF_CENTER"),
+    ((45, 45, 55, 55), "FACE_TOO_FAR"), ((2, 30, 40, 70), "FACE_OFF_CENTER"),
     ((60, 30, 98, 70), "FACE_OFF_CENTER"), ((30, 2, 70, 40), "FACE_OFF_CENTER"),
     ((30, 60, 70, 98), "FACE_OFF_CENTER")])
 def test_position(box, code):

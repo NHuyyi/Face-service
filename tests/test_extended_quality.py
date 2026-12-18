@@ -375,6 +375,22 @@ def test_lower_face_barrier():
     assert cover_scores({"hand": .35, "cloth": .349}, .2)["cover_type"] == "FACE_OCCLUDED"
 
 
+@pytest.mark.parametrize("box,expected", [
+    ((350, 350, 650, 650), "FACE_TOO_FAR"),
+    ((375, 300, 625, 700), None),  # 10%
+    ((100, 94, 900, 906), None),
+    ((90, 90, 910, 910), "FACE_TOO_CLOSE"),
+    ((100, 300, 500, 700), None),  # 20% offset
+    ((99, 300, 499, 700), "FACE_OFF_CENTER"),
+])
+def test_position_limits(box, expected):
+    from app.validation.policy import measure
+    cfg = Settings(enable_position_check=True, min_face_area_ratio=.10,
+                   max_face_area_ratio=.65, max_face_center_offset=.20)
+    checks = measure(np.zeros((1000, 1000, 3), np.uint8), box, IMG, cfg)
+    assert [c["code"] for c in checks if not c["passed"]] == ([expected] if expected else [])
+
+
 def test_split_seam():
     from app.validation.portrait import split_seam
     smooth = np.broadcast_to(np.arange(160, dtype=np.uint8)[None,:,None], IMG.shape).copy()

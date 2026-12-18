@@ -36,7 +36,7 @@ FACE = {
 }
 POSITION = {
     "edge": ("FACE_CROPPED", "Khuôn mặt sát hoặc vượt mép ảnh"),
-    "min_area": ("FACE_TOO_SMALL", "Mặt chiếm quá ít diện tích ảnh"),
+    "min_area": ("FACE_TOO_FAR", "Khuôn mặt quá xa camera. Vui lòng đưa khuôn mặt lại gần hơn."),
     "max_area": ("FACE_TOO_CLOSE", "Mặt quá gần camera"),
     "offset": ("FACE_OFF_CENTER", "Khuôn mặt lệch tâm"),
     "light_delta": ("UNEVEN_LIGHTING", "Hai bên mặt sáng không đều"),
@@ -94,7 +94,7 @@ DETAIL = {
     "FACE_COVER_OR_PAINT": "Mặt có dấu hiệu hóa trang hoặc bị che. Hãy chụp lại để thấy rõ mắt, mũi và miệng.",
     "TOO_DARK": "Ảnh quá tối", "TOO_BRIGHT": "Ảnh quá sáng",
     "POSE_PITCH_UP": "Mặt có thể ngửa quá mức", "POSE_PITCH_DOWN": "Mặt có thể cúi quá mức",
-    "FACE_TOO_FAR": "Khuôn mặt quá xa", "FACE_NEAR_EDGE": "Mặt quá sát mép",
+    "FACE_NEAR_EDGE": "Mặt quá sát mép",
     "EYE_DISTANCE_TOO_SMALL": "Khoảng cách mắt quá nhỏ",
     "LIVENESS_REQUIRED": "Cần thực hiện thử thách nhiều khung hình",
     "INVALID_POSE": "Không xác định được tư thế",
