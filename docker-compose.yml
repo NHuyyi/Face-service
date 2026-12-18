@@ -1,6 +1,13 @@
 services:
   face-service:
-    build: .
+    image: face-service:quality-v2
+    build:
+      context: .
+      args:
+        WITH_LANDMARKER: "1"
+    env_file:
+      - path: ./quality-demo.env
+        format: raw
     container_name: face-recognition-service
     restart: always
     ports:

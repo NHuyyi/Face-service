@@ -1,0 +1,190 @@
+{
+  "ms": {
+    "SCRFD": {
+      "n": 81,
+      "mean": 212.3223641972822,
+      "p50": 203.14749999670312,
+      "p95": 298.4671000158414,
+      "p99": 343.82726000039855
+    },
+    "Landmarker": {
+      "n": 80,
+      "mean": 16.667140000208747,
+      "p50": 16.46424998762086,
+      "p95": 25.654515004134733,
+      "p99": 30.712889011774585
+    },
+    "AntiSpoof": {
+      "n": 80,
+      "mean": 7.508456248615403,
+      "p50": 4.586100010783412,
+      "p95": 22.30853498185751,
+      "p99": 27.65303101390599
+    },
+    "Mask": {
+      "n": 80,
+      "mean": 31.972622501052683,
+      "p50": 29.906449999543838,
+      "p95": 51.53335500654066,
+      "p99": 66.95269598567388
+    },
+    "overall": {
+      "n": 81,
+      "mean": 361.6450617286049,
+      "p50": 302.3704000224825,
+      "p95": 703.0660000164062,
+      "p99": 896.4797799941159
+    }
+  },
+  "states": {
+    "resolution": {
+      "PASS": 81
+    },
+    "aspect": {
+      "PASS": 81
+    },
+    "face_min_side": {
+      "PASS": 80
+    },
+    "eye_distance": {
+      "PASS": 80
+    },
+    "det_score": {
+      "PASS": 80
+    },
+    "roll": {
+      "PASS": 80
+    },
+    "yaw": {
+      "PASS": 65,
+      "POSE_YAW": 15
+    },
+    "pitch": {
+      "PASS": 77,
+      "POSE_PITCH": 3
+    },
+    "blur": {
+      "PASS": 80
+    },
+    "brightness": {
+      "PASS": 79,
+      "BAD_BRIGHTNESS": 1
+    },
+    "edge": {
+      "PASS": 79,
+      "FACE_CROPPED": 1
+    },
+    "min_area": {
+      "PASS": 80
+    },
+    "max_area": {
+      "PASS": 80
+    },
+    "offset": {
+      "PASS": 73,
+      "FACE_OFF_CENTER": 7
+    },
+    "light_delta": {
+      "PASS": 59,
+      "UNEVEN_LIGHTING": 21
+    },
+    "contrast": {
+      "PASS": 80
+    },
+    "shadow": {
+      "PASS": 80
+    },
+    "highlight": {
+      "PASS": 80
+    },
+    "backlight": {
+      "PASS": 77,
+      "BACKLIGHT": 3
+    },
+    "noise": {
+      "PASS": 80
+    },
+    "blocking": {
+      "PASS": 80
+    },
+    "local_shadow": {
+      "PASS": 41,
+      "FACE_SHADOW": 39
+    },
+    "color_cast": {
+      "PASS": 80
+    },
+    "focus": {
+      "PASS": 80
+    },
+    "closed": {
+      "PASS": 76,
+      "INCONCLUSIVE": 4
+    },
+    "wink": {
+      "PASS": 80
+    },
+    "squint": {
+      "PASS": 40,
+      "INCONCLUSIVE": 40
+    },
+    "open": {
+      "PASS": 80
+    },
+    "smile": {
+      "PASS": 61,
+      "EXTREME_SMILE": 13,
+      "INCONCLUSIVE": 6
+    },
+    "gaze": {
+      "PASS": 38,
+      "INCONCLUSIVE": 31,
+      "GAZE_OFF_CAMERA": 11
+    },
+    "spoof": {
+      "PASS": 75,
+      "INCONCLUSIVE": 3,
+      "SPOOF_DETECTED": 2
+    },
+    "mask": {
+      "PASS": 79,
+      "INCONCLUSIVE": 1
+    },
+    "count": {
+      "MULTIPLE_FACES": 1
+    }
+  },
+  "decisions": {
+    "OK": 6,
+    "POSE_PITCH": 3,
+    "POSE_YAW": 14,
+    "UNEVEN_LIGHTING": 12,
+    "FACE_OFF_CENTER": 5,
+    "FACE_SHADOW": 17,
+    "INCONCLUSIVE": 11,
+    "EXTREME_SMILE": 6,
+    "GAZE_OFF_CAMERA": 2,
+    "BAD_BRIGHTNESS": 1,
+    "SPOOF_DETECTED": 2,
+    "FACE_CROPPED": 1,
+    "MULTIPLE_FACES": 1
+  },
+  "failures": {
+    "POSE_PITCH": 3,
+    "EXTREME_SMILE": 13,
+    "POSE_YAW": 15,
+    "UNEVEN_LIGHTING": 21,
+    "FACE_SHADOW": 39,
+    "INCONCLUSIVE": 85,
+    "FACE_OFF_CENTER": 7,
+    "GAZE_OFF_CAMERA": 11,
+    "BACKLIGHT": 3,
+    "BAD_BRIGHTNESS": 1,
+    "SPOOF_DETECTED": 2,
+    "FACE_CROPPED": 1,
+    "MULTIPLE_FACES": 1
+  },
+  "rss_sample_max_mb": 630.84765625,
+  "cpu_core_percent": 1871.7595192580347,
+  "seconds": 30.029398500017123
+}

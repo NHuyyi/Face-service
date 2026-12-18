@@ -51,3 +51,8 @@ datasets/
 /models/*.safetensors
 
 failed_image_inspection/
+# Local QA evidence includes sample names and pairwise scores
+/reports/validation_benchmark.json
+/reports/validation.xml
+
+/models/quality/
