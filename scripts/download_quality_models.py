@@ -16,7 +16,7 @@ def main():
         target = args.dir / name
         if not args.verify_only and not target.exists():
             with urlopen(url, timeout=60) as response:
-                data = response.read(32*1024**2)
+                data = response.read()
             if sha256(data).hexdigest() != expected:
                 raise ValueError(f"Checksum mismatch: {name}")
             with target.open("xb") as stream:
