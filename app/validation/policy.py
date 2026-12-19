@@ -140,10 +140,12 @@ def no_face_code(img, cfg, models, profile):
 
 
 def classify(aligned: np.ndarray, cfg: Settings, models: dict[str, Classifier],
-             profile: str, native=None, context=None) -> list[dict]:
+             profile: str, native=None, context=None, *, cover_only=False) -> list[dict]:
     checks = []
     cache = {}
     for name in cfg.risks(profile):
+        if cover_only and name not in {"mask", "occlusion"}:
+            continue
         code, value, passed, rule = "MODEL_UNAVAILABLE", None, False, "required"
         model = models.get(name)
         if model is not None:

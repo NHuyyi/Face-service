@@ -473,6 +473,7 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
     def _build_response(result: dict, debug: bool, return_aligned: bool) -> dict:
         checks: list[dict] = result.get("checks", [])
         reasons = _dedup([c["code"] for c in checks if not c["passed"]])
+        reasons.sort(key=lambda code: code != result["code"])
 
         payload: dict = {
             "success": result["passed"],
@@ -481,6 +482,14 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
             "reasons": reasons,
             "metrics": _build_metrics(checks),
         }
+        if "FACE_OFF_CENTER" in reasons and payload["metrics"] is not None:
+            region = result["region_metrics"]
+            payload["metrics"].update(
+                center_offset_x=region["center_offset_x"],
+                center_offset_y=region["center_offset_y"],
+                offset=next(c["value"] for c in checks if c["name"] == "offset"),
+                max_face_center_offset=quality_policy.max_face_center_offset,
+            )
 
         # aligned_jpeg_b64 — chỉ khi return_aligned và có ảnh numpy
         if return_aligned and result.get("aligned") is not None:

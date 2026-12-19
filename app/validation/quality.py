@@ -216,10 +216,14 @@ def assess_face(img: np.ndarray, face: DetectedFace, cfg: Settings, models: dict
             if not proceed():
                 break
     # Do not infer spoofing or expression on unsuitable inputs.
-    usable = all(c["passed"] for c in all_checks)
-    if proceed() and (usable or not cfg.quality_retake_first):
+    failures = {c["code"] for c in all_checks if not c["passed"]}
+    usable = not failures
+    # A fully visible off-center crop still supports mask and occlusion checks.
+    cover_only = cfg.quality_retake_first and failures == {"FACE_OFF_CENTER"}
+    if proceed() and (usable or not cfg.quality_retake_first or cover_only):
         context = portrait_crop(img, bbox) if ("portrait" in cfg.risks(profile) or cfg.screen_edits or cfg.screen_occlusion) else None
-        classified = classify(aligned, cfg, models, profile, crop(img, bbox), context)
+        classified = classify(aligned, cfg, models, profile, crop(img, bbox), context,
+                              cover_only=cover_only)
         for row in classified:
             if (row["code"] == "INCONCLUSIVE" and row["value"] is not None
                     and mild_signal(cfg, row["name"], models.get(row["name"]))):
@@ -238,7 +242,7 @@ def assess_face(img: np.ndarray, face: DetectedFace, cfg: Settings, models: dict
     reasons = [c["code"] for c in all_checks if not c["passed"]]
     passed = len(reasons) == 0
     first_code = primary(reasons)
-    if cfg.screen_occlusion:
+    if cfg.screen_occlusion or failures == {"FACE_OFF_CENTER"}:
         first_code = cover_reason(reasons, first_code)
     if cfg.quality_retake_first and not usable:
         first_code = next((code for code in ("FACE_TOO_SMALL", "FACE_TOO_FAR", "BAD_BRIGHTNESS", "BLURRY",

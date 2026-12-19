@@ -118,6 +118,7 @@ def enrich(payload, result, rows, profile, cfg, messages):
                                message=(UNCERTAIN.get(name, messages[detail]) if detail == "INCONCLUSIVE"
                                         else MESSAGES.get(detail, messages.get(detail, detail))),
                                suggestion=suggestion(detail)))
+    errors.sort(key=lambda error: error["legacy_code"] != result["code"])
     if payload["metrics"] is not None:
         payload["metrics"].update(result.get("region_metrics", {}))
     warnings = []

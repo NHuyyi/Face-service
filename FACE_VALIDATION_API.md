@@ -93,3 +93,11 @@ CLASSIFIER_MANIFEST trỏ tới một tệp JSON cục bộ. Mỗi khóa thuộc
 ## Phiên thử nghiệm
 
 Dùng một worker. Phiên lưu token ngẫu nhiên, hướng và thời hạn trong bộ nhớ, dùng một lần, mặc định 60 giây và tối đa 256 phiên. Gửi lần lượt ảnh giữa, quay về phía chỉ định theo tọa độ ảnh, rồi trở về giữa. Mỗi ảnh phải qua chính sách VERIFICATION và model liveness. Kiểm tra chuyển động qua độ lệch mũi theo khoảng cách mắt, so hai vector sau với vector đầu. Ngưỡng thử nghiệm 0,15 cần hiệu chỉnh. CHALLENGE_PASSED trả identity_verified=false. Chưa ràng buộc phiên với tài khoản hoặc luồng đăng nhập. Ba ảnh tải lên không chứng minh nguồn camera trực tiếp. Chưa dùng làm điều kiện cấp quyền.
+
+### Thứ tự lỗi và độ lệch tâm
+
+Khi có lỗi, `code` trùng với `reasons[0]`. Trong phản hồi chi tiết, `errors[0].legacy_code` là mã chính, còn `errors[0].code` có thể cụ thể hơn.
+
+Khi bật `QUALITY_RETAKE_FIRST` và tắt `VALIDATION_FAIL_FAST`, nếu bước đo chất lượng chỉ báo `FACE_OFF_CENTER`, API vẫn chạy các kiểm tra khẩu trang và che mặt đã cấu hình. Nếu mô hình xác nhận khẩu trang, `MASK_DETECTED` đứng trước `FACE_OFF_CENTER`. Tín hiệu chưa chắc chắn không đủ để kết luận có khẩu trang.
+
+Nếu có `FACE_OFF_CENTER`, `metrics` trả về độ lệch tâm khung mặt so với tâm ảnh theo chiều rộng (`center_offset_x`, dương sang phải) và chiều cao (`center_offset_y`, dương xuống dưới). Giá trị `offset` là trị tuyệt đối lớn hơn trong hai trục. Chỉ báo lỗi khi `offset` vượt `max_face_center_offset`.

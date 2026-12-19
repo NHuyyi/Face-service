@@ -423,3 +423,24 @@ def test_covering_conflict_does_not_accept(monkeypatch, client_for):
         scores["portrait"] = .49
         assert post(c).json()["code"] == "MASK_DETECTED"
 
+
+@pytest.mark.parametrize("score,primary_code", [(0.9, "MASK_DETECTED"), (0.1, "FACE_OFF_CENTER"),
+                                                  (0.5, "FACE_OFF_CENTER")])
+def test_off_center_cover_priority(client_for, monkeypatch, score, primary_code):
+    mask = SimpleNamespace(low=.3, high=.7, score=lambda _: score)
+    monkeypatch.setattr("app.main.load_classifiers", lambda _: {"mask": mask})
+    with client_for(enable_position_check=True, max_face_center_offset=.05,
+                    quality_retake_first=True, required_checks=("mask", "spoof")) as client:
+        for detailed in ("true", "false"):
+            response = client.post(ROOT+"validate", files={"file": ("a.png", encode(), "image/png")},
+                                   data={"detailed": detailed})
+            body = response.json()
+            assert response.status_code == 422
+            assert body["code"] == body["reasons"][0] == primary_code, body
+            assert "FACE_OFF_CENTER" in body["reasons"]
+            assert ("MASK_DETECTED" in body["reasons"]) == (score == .9)
+            assert body["metrics"]["offset"] == 15/160
+            assert body["metrics"]["max_face_center_offset"] == .05
+            if detailed == "true":
+                assert body["errors"][0]["legacy_code"] == primary_code
+                assert body["states"]["spoof"] == "SKIPPED"
