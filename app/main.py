@@ -21,7 +21,7 @@ import cv2 as _cv2
 
 from .config import Settings
 from .db import DuplicateFaceError, FaceStore, normalize_model_name
-from .engine import FaceEngine, FaceResult, MultipleFacesError, NoFaceError
+from .engine import FaceEngine, FaceResult, MultipleFacesError, NoFaceError, normalize_detector_name
 from .engine.align import AlignmentError
 from .engine.image import decode_image, PixelLimitError
 from .validation.session import Challenges, continuous
@@ -221,10 +221,16 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
         model_key = (model or "r50").strip().lower()
         if model_key not in ("r50", "mbf"):
             raise HTTPException(422, f"Model 512D không được hỗ trợ: '{model}'. Chỉ hỗ trợ 'r50' hoặc 'mbf'.")
+        detector_key: Optional[str] = None
+        if detector is not None:
+            try:
+                detector_key = normalize_detector_name(detector)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
         try:
             try:
                 kwargs = {"validate": validate} if enforce else {}
-                res = eng.extract(img, detector_backend=detector, extract_192=extract_192,
+                res = eng.extract(img, detector_backend=detector_key, extract_192=extract_192,
                                   model_name=model_key, **kwargs)
             except TypeError:
                 if enforce:
@@ -232,7 +238,7 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
                 if model_key != "r50":
                     raise HTTPException(422, f"Engine hiện tại chưa hỗ trợ lựa chọn model '{model_key}'.")
                 try:
-                    res = eng.extract(img, detector_backend=detector, extract_192=extract_192)
+                    res = eng.extract(img, detector_backend=detector_key, extract_192=extract_192)
                 except TypeError:
                     res = eng.extract(img)
         except (NoFaceError, AlignmentError, MultipleFacesError, ValueError, FileNotFoundError) as e:
@@ -260,7 +266,13 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
         c: Settings = Depends(get_cfg),
     ):
         """ -> xuất vector 512 (ArcFace R50 hoặc MBF) và 192 (MobileFaceNet) cho RetinaFace / SCRFD."""
-        r = run_extract(eng, await read_image(file, c), detector=detector, extract_192=include_192, model=model)
+        detector_key: Optional[str] = None
+        if detector is not None:
+            try:
+                detector_key = normalize_detector_name(detector)
+            except ValueError as e:
+                raise HTTPException(422, str(e)) from e
+        r = run_extract(eng, await read_image(file, c), detector=detector_key, extract_192=include_192, model=model)
         v192 = r.embedding_192.tolist() if getattr(r, "embedding_192", None) is not None else None
         return EmbeddingResponse(
             dim=EMBEDDING_DIM,
@@ -268,7 +280,7 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
             face=_info(r),
             dim_192=192 if v192 is not None else None,
             embedding_192=v192,
-            detector=getattr(r, "detector_name", c.detector_backend),
+            detector=getattr(r, "detector_name", detector_key or c.detector_backend),
             model=getattr(r, "model_name", (model or "r50").strip().lower()),
         )
 
