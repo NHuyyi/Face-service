@@ -62,6 +62,7 @@ class FaceResult:
     embedding_192: Optional[np.ndarray] = None  # (192,) float32, L2-normalized từ MobileFaceNet
     detector_name: str = "retinaface"
     model_name: str = "r50"
+    pose_warnings: tuple[dict, ...] = ()
 
 
 class FaceEngine:

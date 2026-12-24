@@ -24,9 +24,8 @@ from .db import DuplicateFaceError, FaceStore, normalize_model_name
 from .engine import FaceEngine, FaceResult, MultipleFacesError, NoFaceError, normalize_detector_name
 from .engine.align import AlignmentError
 from .engine.image import decode_image, PixelLimitError
-from .validation.session import Challenges, continuous
 from .validation.policy import load_classifiers
-from .validation.quality import assess_face
+from .validation.quality import assess_face, pose_warnings
 from .matching import EMBEDDING_DIM, batch_cosine_similarity, cosine_similarity, is_match
 from .schemas import (QualityConfigResponse, ValidationResponse, EmbeddingResponse, EnrollResponse, FaceInfo, FaceSummary, IdentifyCandidate,
                       IdentifyResponse, MatchResponse)
@@ -48,7 +47,7 @@ _MESSAGES: dict[str, str] = {
     "FACE_TOO_SMALL":   "Khuôn mặt quá nhỏ hoặc quá xa camera.",
     "LOW_DET_SCORE":    "Độ tin cậy phát hiện khuôn mặt quá thấp.",
     "POSE_ROLL":        "Ảnh bị nghiêng quá nhiều. Vui lòng giữ đầu thẳng.",
-    "POSE_YAW":         "Khuôn mặt quay ngang quá nhiều. Vui lòng nhìn thẳng vào camera.",
+    "POSE_YAW":         "Vui lòng nhìn thẳng hơn vào camera.",
     "POSE_PITCH":       "Khuôn mặt ngửa hoặc cúi quá nhiều. Vui lòng nhìn thẳng vào camera.",
     "BLURRY":           "Ảnh bị mờ. Vui lòng chụp lại trong điều kiện ánh sáng tốt hơn.",
     "BAD_BRIGHTNESS":   "Ảnh quá tối hoặc quá sáng. Vui lòng điều chỉnh ánh sáng.",
@@ -144,7 +143,8 @@ def _threshold_for_model(c: Settings, model_key: str, override: Optional[float])
 
 def _info(r: FaceResult) -> FaceInfo:
     return FaceInfo(bbox=r.bbox, landmarks=r.landmarks, det_score=r.det_score, face_count=r.face_count,
-                    rotation_applied=r.rotation_applied, roll_degrees=r.roll_degrees)
+                    rotation_applied=r.rotation_applied, roll_degrees=r.roll_degrees,
+                    warnings=list(getattr(r, "pose_warnings", ())))
 
 
 def create_app(settings: Optional[Settings] = None, engine=None, store: Optional[FaceStore] = None) -> FastAPI:
@@ -156,12 +156,10 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
         cfg, required_checks=tuple(dict.fromkeys((*cfg.risks("QUALITY_ONLY"), *cfg.risks("STRICT")))),
         profile_checks={},
         max_roll_deg=cfg.max_roll_deg if cfg.quality_max_roll is None else cfg.quality_max_roll,
-        max_yaw_deg=cfg.max_yaw_deg if cfg.quality_max_yaw is None else cfg.quality_max_yaw,
     )
     quality_rows = registry(quality_policy, classifiers, "STRICT")
     for row in quality_rows:
         row.pop("profiles", None)
-    challenges = Challenges(cfg.session_ttl, cfg.session_limit)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -205,18 +203,18 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
 
     def run_extract(eng, img: np.ndarray, detector: Optional[str] = None, extract_192: bool = False,
                     model: Optional[str] = None, profile: str = "VERIFICATION") -> FaceResult:
+        advisories = ()
+
         def validate(upright, face, aligned):
-            policy = replace(cfg, active_required=False, quality_retake_first=False, min_detail_ratio=0)
-            if profile == "ACTIVE":
-                policy = replace(policy,
-                                 required_checks=(*cfg.required_checks,
-                                                  "liveness" if "liveness" in classifiers else "spoof"))
+            nonlocal advisories
+            policy = replace(cfg, quality_retake_first=False, min_detail_ratio=0)
             result = assess_face(upright, face, policy, classifiers,
-                                 "VERIFICATION" if profile == "ACTIVE" else profile, aligned)
+                                 profile, aligned)
+            advisories = tuple(pose_warnings(result))
             if not result["passed"]:
                 raise HTTPException(_HTTP_STATUS.get(result["code"], 422), result["code"])
 
-        enforce = (profile == "ACTIVE" or cfg.enforce_quality or cfg.enable_position_check
+        enforce = (cfg.enforce_quality or cfg.enable_position_check
                    or cfg.enable_lighting_check or cfg.required_checks or cfg.profile_checks.get(profile))
         model_key = (model or "r50").strip().lower()
         if model_key not in ("r50", "mbf"):
@@ -248,6 +246,8 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
             raise HTTPException(422, f"Ảnh có nhiều hơn một khuôn mặt (phát hiện {res.face_count} khuôn mặt). Vui lòng chỉ chụp đúng một người.")
         if getattr(res, "face_count", 1) == 0:
             raise HTTPException(422, "Không phát hiện được khuôn mặt hợp lệ trong ảnh")
+        if advisories:
+            res.pose_warnings = advisories
         return res
 
     # ---- endpoints ----------------------------------------------------------------
@@ -415,7 +415,7 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
         "FACE_TOO_SMALL": "Khuôn mặt quá nhỏ hoặc quá xa camera.",
         "LOW_DET_SCORE":  "Độ tin cậy phát hiện khuôn mặt quá thấp.",
         "POSE_ROLL":      "Ảnh bị nghiêng quá nhiều. Vui lòng giữ đầu thẳng.",
-        "POSE_YAW":       "Khuôn mặt quay ngang quá nhiều. Vui lòng nhìn thẳng vào camera.",
+        "POSE_YAW":       "Vui lòng nhìn thẳng hơn vào camera.",
         "POSE_PITCH":     "Khuôn mặt ngửa hoặc cúi quá nhiều. Vui lòng nhìn thẳng vào camera.",
         "BLURRY":         "Ảnh bị mờ. Vui lòng chụp lại trong điều kiện ánh sáng tốt hơn.",
         "BAD_BRIGHTNESS": "Ảnh quá tối hoặc quá sáng. Vui lòng điều chỉnh ánh sáng.",
@@ -546,43 +546,12 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
 
         }
 
-    @app.post("/api/v1/faces/liveness/start", include_in_schema=False, dependencies=[Depends(check_key)])
-    def begin_challenge():
-        if not {"liveness", "spoof"}.intersection(classifiers):
-            raise HTTPException(503, "MODEL_UNAVAILABLE")
-        try:
-            token, direction = challenges.begin()
-        except OverflowError:
-            raise HTTPException(429, "SESSION_LIMIT")
-        return dict(session_id=token, expires_in=cfg.session_ttl,
-                    frames=["center", "image_left" if direction < 0 else "image_right", "center"])
-
-    @app.post("/api/v1/faces/liveness", include_in_schema=False, dependencies=[Depends(check_key)])
-    async def complete_challenge(session_id: str = Form(...), frames: List[UploadFile] = File(...),
-                                 eng=Depends(get_engine)):
-        direction = challenges.consume(session_id)
-        if direction is None:
-            raise HTTPException(410, "LIVENESS_SESSION_EXPIRED")
-        if len(frames) != 3:
-            raise HTTPException(422, "INCONCLUSIVE")
-        vectors, offsets = [], []
-        for frame in frames:
-            result = run_extract(eng, await read_image(frame, cfg), profile="ACTIVE")
-            points = np.asarray(result.landmarks)
-            eyes = points[1] - points[0]
-            if np.linalg.norm(eyes) == 0:
-                raise HTTPException(422, "INCONCLUSIVE")
-            delta = points[2] - points[:2].mean(axis=0)
-            offsets.append(float(delta @ eyes / (eyes @ eyes)))
-            vectors.append(result.embedding)
-        if not continuous(vectors, offsets, direction, cfg.match_threshold, cfg.turn_ratio):
-            raise HTTPException(422, "LIVENESS_FAILED")
-        return {"code": "CHALLENGE_PASSED", "identity_verified": False}
-
     @app.get("/api/v1/faces/validation-config", include_in_schema=False, dependencies=[Depends(check_key)])
     def validation_config():
         return dict(enforce_quality=cfg.enforce_quality, max_pixels=cfg.max_pixels,
+                    yaw_warning_deg=cfg.yaw_warning_deg, max_yaw_deg=cfg.max_yaw_deg,
                     position=cfg.enable_position_check, lighting=cfg.enable_lighting_check,
+                    face_area_warning_ratio=cfg.face_area_warning_ratio,
                     area=[cfg.min_face_area_ratio, cfg.max_face_area_ratio],
                     edge=cfg.min_edge_margin, offset=cfg.max_face_center_offset,
                     lighting_delta=cfg.max_lighting_difference,
@@ -604,8 +573,8 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
                   (415,"Định dạng không hợp lệ",[("UNSUPPORTED_FORMAT","RETAKE")]),
                   (422,"Ảnh không đạt chất lượng",[("MULTIPLE_FACES","RETAKE"),
                                        ("BAD_BRIGHTNESS","RETAKE"),
-                                       ("BLURRY","RETAKE"),("SPOOF_DETECTED","REJECT"),
-                                       ("INCONCLUSIVE","REVIEW"),("LIVENESS_REQUIRED","LIVENESS_REQUIRED")]),
+                                       ("BLURRY","RETAKE"),("FACE_MANIPULATED","REJECT"),
+                                       ("INCONCLUSIVE","REVIEW")]),
                   (503,"Thiếu mô hình",[("MODEL_UNAVAILABLE","RETRY")])]}},
               dependencies=[Depends(check_key)])
     def validate_face(
@@ -632,6 +601,8 @@ def create_app(settings: Optional[Settings] = None, engine=None, store: Optional
         payload["message"] = explain(result, quality_policy, _MESSAGES)
         if detailed or legacy_v2:
             enrich(payload, result, quality_rows, "STRICT", quality_policy, _MESSAGES)
+        elif advisories := pose_warnings(result):
+            payload["warnings"] = advisories
         if file is None:
             payload["detail"] = [{"loc":["body","file"], "msg":"Field required", "type":"missing"}]
         if detailed or legacy_v2:

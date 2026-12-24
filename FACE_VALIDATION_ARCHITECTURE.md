@@ -9,6 +9,5 @@
 
 ## Phạm vi
 
-REQUIRE_ACTIVE_LIVENESS yêu cầu bước bổ sung trên route kiểm tra ảnh. Ảnh tĩnh luôn trả LIVENESS_REQUIRED nếu mọi điều kiện khác đạt và bật cờ này. Luồng challenge riêng hiện có dùng ba frame, session dùng một lần, hướng quay và tính liên tục danh tính. Cần liveness hoặc spoof khả dụng để bắt đầu. Kết quả challenge chưa được ràng buộc vào giao dịch đăng ký hoặc đăng nhập. Không dùng cờ này như cơ chế bảo vệ các API nhận diện cũ. Chưa kiểm tra chống phát lại đầu cuối.
 
 Chỉ bật debug khi thử nghiệm có kiểm soát. Biến ALLOW_VALIDATION_DEBUG giữ mặc định cũ trong Python, Docker đặt bằng 0. Thời gian model và các bước chính có trong log DEBUG, không ghi ảnh hoặc embedding.
