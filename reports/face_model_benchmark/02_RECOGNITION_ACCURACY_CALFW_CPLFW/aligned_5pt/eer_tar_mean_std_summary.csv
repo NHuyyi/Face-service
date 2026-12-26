@@ -1,0 +1,5 @@
+dataset,model,pipeline,n_pairs,n_pos,n_neg,acc_at_0.40,roc_auc,eer,eer_threshold,tar_at_far_1pct,tar_at_far_0.1pct,tar_at_far_0.01pct_ref,match_mean,match_std,nonmatch_mean,nonmatch_std,note
+calfw,mbf_512d,unaligned_direct_resize_112x112,6000,3000,3000,0.605,0.659626,0.3835,0.427502,0.052667,0.010333,0.008667,0.466568,0.127724,0.396085,0.114838,N_neg=3000 -> TAR@0.01% chi tham chieu
+calfw,r50_512d,unaligned_direct_resize_112x112,6000,3000,3000,0.680833,0.808766,0.263,0.288431,0.191333,0.06,0.005333,0.373659,0.132851,0.225498,0.104822,N_neg=3000 -> TAR@0.01% chi tham chieu
+cplfw,mbf_512d,unaligned_direct_resize_112x112,6000,3000,3000,0.610167,0.658798,0.387667,0.391632,0.048,0.013667,0.006667,0.428924,0.124478,0.359659,0.117068,N_neg=3000 -> TAR@0.01% chi tham chieu
+cplfw,r50_512d,unaligned_direct_resize_112x112,6000,3000,3000,0.648333,0.772491,0.298667,0.266601,0.184,0.075333,0.012333,0.344785,0.137872,0.212713,0.109321,N_neg=3000 -> TAR@0.01% chi tham chieu

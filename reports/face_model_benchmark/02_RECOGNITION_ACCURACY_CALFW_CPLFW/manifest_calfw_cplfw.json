@@ -1,0 +1,31 @@
+{
+  "scope_note": "RFW excluded per team agreement; active datasets: CALFW, CPLFW",
+  "datasets": [
+    {
+      "name": "CALFW",
+      "version_or_archive": "calfw.zip",
+      "source_url": "https://drive.google.com/file/d/1_cYgy7VFCy6JqkR8EvOxCVS02jHN1ozm/view",
+      "downloaded_date": "2026-12-26",
+      "sha256": "pairs_CALFW.txt",
+      "total_pairs": 6000,
+      "same_pairs": 3000,
+      "diff_pairs": 3000,
+      "pair_list_file": "pairs_calfw.txt",
+      "storage_path": "C:\\Users\\ASUS\\Downloads\\face_benchmark\\data\\calfw",
+      "license_note": "Kiểm tra điều khoản upstream; không commit ảnh lên repo"
+    },
+    {
+      "name": "CPLFW",
+      "version_or_archive": "cplfw.zip",
+      "source_url": "https://drive.google.com/file/d/1aInOZtuvKkiV-Gtitcv1-daZshL-8PAE/view",
+      "downloaded_date": "2026-12-26",
+      "sha256": "pairs_CPLFW.txt",
+      "total_pairs": 6000,
+      "same_pairs": 3000,
+      "diff_pairs": 3000,
+      "pair_list_file": "pairs_cplfw.txt",
+      "storage_path": "C:\\Users\\ASUS\\Downloads\\face_benchmark\\data\\cplfw",
+      "license_note": "Kiểm tra điều khoản upstream; không commit ảnh lên repo"
+    }
+  ]
+}
