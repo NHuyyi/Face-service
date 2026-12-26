@@ -421,7 +421,11 @@ def test_b2_cross_model_match_blocked_without_cosine(client, monkeypatch):
 
 
 def test_b2_independent_thresholds_r50_and_mbf():
-    """R50 giữ ngưỡng mặc định 0.40; MBF dùng mbf_match_threshold riêng biệt."""
+    """R50 giữ ngưỡng mặc định 0.40; MBF mặc định 0.45 và có thể cấu hình riêng qua mbf_match_threshold."""
+    default_cfg = Settings()
+    assert default_cfg.match_threshold == pytest.approx(0.40)
+    assert default_cfg.mbf_match_threshold == pytest.approx(0.45)
+
     cfg = Settings(match_threshold=0.40, mbf_match_threshold=0.65)
     app = create_app(cfg, FakeEngine(), FaceStore(":memory:"))
     with TestClient(app) as c:

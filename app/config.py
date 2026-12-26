@@ -122,8 +122,8 @@ class Settings:
 
     # Ngưỡng cosine similarity cho ArcFace w600k_r50  kết quả từ file test calibration_result_512.json)
     match_threshold: float = field(default_factory=lambda: float(_env("MATCH_THRESHOLD", "0.40")))
-    # Ngưỡng tạm thời cho ArcFace w600k_mbf (chưa hiệu chỉnh benchmark độc lập, không mặc định tối ưu)
-    mbf_match_threshold: float = field(default_factory=lambda: float(_env("MBF_MATCH_THRESHOLD", "0.40")))
+    # Ngưỡng cosine similarity mặc định cho ArcFace w600k_mbf
+    mbf_match_threshold: float = field(default_factory=lambda: float(_env("MBF_MATCH_THRESHOLD", "0.46")))
 
     db_path: str = field(default_factory=lambda: _env("DB_PATH", "data/faces.db"))
     # >0: tự xoá vector sau N giây (lưu "tạm thời"); 0: giữ đến khi xoá thủ công
