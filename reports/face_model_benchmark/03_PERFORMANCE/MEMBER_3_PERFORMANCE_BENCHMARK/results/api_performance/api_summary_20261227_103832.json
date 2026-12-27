@@ -1,0 +1,37 @@
+{
+  "benchmark": "api_performance",
+  "timestamp": "20261227_103832",
+  "url": "http://localhost:8000/v1/embeddings",
+  "detector": "retinaface",
+  "concurrency": 8,
+  "image_count_per_model": 200,
+  "warmup_per_model": 10,
+  "results": [
+    {
+      "model": "r50",
+      "requests": 200,
+      "success_count": 189,
+      "error_count": 11,
+      "success_rate_percent": 94.5,
+      "latency_mean_ms": 6167.670311999973,
+      "latency_p50_ms": 6224.94050000023,
+      "latency_p95_ms": 7258.565675001227,
+      "latency_p99_ms": 7447.680041998752
+    },
+    {
+      "model": "mbf",
+      "requests": 200,
+      "success_count": 189,
+      "error_count": 11,
+      "success_rate_percent": 94.5,
+      "latency_mean_ms": 5961.4167199999065,
+      "latency_p50_ms": 4589.462749994709,
+      "latency_p95_ms": 18703.85468999411,
+      "latency_p99_ms": 21556.85160800509
+    }
+  ],
+  "resource_mean_cpu_percent": 0.5472857142857143,
+  "resource_peak_cpu_percent": 6.2,
+  "resource_mean_rss_mb": 84.39215401785714,
+  "resource_peak_rss_mb": 92.30078125
+}
